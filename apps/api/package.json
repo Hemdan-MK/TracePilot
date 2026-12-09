@@ -13,6 +13,7 @@
     "@tracepilot/config": "*",
     "@tracepilot/contracts": "*",
     "@tracepilot/database": "*",
+    "@tracepilot/evidence-retrieval": "*",
     "@tracepilot/github": "*",
     "@tracepilot/log-ingestion": "*",
     "@tracepilot/observability": "*",

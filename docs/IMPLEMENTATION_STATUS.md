@@ -6,7 +6,7 @@
 | 1. Workspace and access | Done | SQL migration `001_workspace_and_access.sql` + migration runner, `PostgresIdentityStore` & `InMemoryIdentityStore`, scrypt password hashing, `HttpOnly` SHA-256 session cookies, server-side RBAC (`workspace_owner`, `admin`, `engineer`, `viewer`), audit events, web auth/workspace UI, 7 test files / 20 tests passing |
 | 2. Synthetic log ingestion | Done | `@tracepilot/log-ingestion` parser/normalizer + pre-persistence secret redactor, SQL migration `002_log_ingestion.sql`, `PostgresLogStore` & `InMemoryLogStore`, `/api/v1/log-sources` endpoints with workspace isolation & RBAC, synthetic fixture tests, 9 test files / 25 tests passing |
 | 3. Repository ingestion | Done | `@tracepilot/github` (AES-256-GCM token encryption, `FixtureGitHubProviderClient` & `HttpGitHubProviderClient`), `@tracepilot/repository-index` (`.gitignore` + exclusion policy + secret scan + line-aware chunking at fixed commit SHA), SQL migration `003_repository_ingestion.sql` & `RepositoryStore`, `/api/v1/connections` & `/api/v1/repositories` routes with workspace isolation/RBAC, 12 test files / 30 tests passing |
-| 4. Evidence retrieval | Not started | |
+| 4. Evidence retrieval | Done | `@tracepilot/evidence-retrieval` combined log + code/doc retriever with stable evidence IDs, provenance, and pre-bundle redaction; SQL migration `004_incidents.sql` & `IncidentStore`; `/api/v1/incidents` & `/evidence-bundle` routes; retrieval evaluation fixture dataset; 14 test files / 33 tests passing |
 | 5. Investigation workflow | Not started | |
 | 6. MCP and tools | Not started | |
 | 7. Patch proposal and sandbox | Not started | |
@@ -21,6 +21,7 @@ Record dated architecture and product decisions here.
 - 2026-12-09: Enforced server-side workspace isolation (`403 FORBIDDEN` for non-members/revoked members) and prevented `admin` from assigning `workspace_owner`.
 - 2026-12-09: Bounded log uploads to 2 MB / 5,000 lines by default and applied deterministic pre-persistence secret redaction with explicit `inferredFields` and `missingFields` metadata.
 - 2026-12-09: Encrypted GitHub OAuth tokens with AES-256-GCM before storage, bound OAuth state via HMAC-SHA256 to `(workspaceId, userId)`, and enforced static-only indexing with `.gitignore`, binary/generated/secret exclusions, and commit SHA provenance.
+- 2026-12-09: Implemented deterministic keyword/severity-ranked evidence retrieval combining `LogStore` and `RepositoryStore` with mandatory `workspaceId` and `selected` repository enforcement.
 
 ## Known limitations
 Record incomplete, mocked, or deliberately deferred functionality here.
@@ -30,3 +31,5 @@ Record incomplete, mocked, or deliberately deferred functionality here.
 - Milestone 2: Log ingestion API tests run against `InMemoryLogStore`; `PostgresLogStore` and `002_log_ingestion.sql` were built and typechecked, not executed against a live PostgreSQL instance in this step.
 - Milestone 3: Repository ingestion API tests run against `InMemoryRepositoryStore` and `FixtureGitHubProviderClient`; `PostgresRepositoryStore`, `003_repository_ingestion.sql`, and `HttpGitHubProviderClient` were built and typechecked, not executed against live PostgreSQL or GitHub API in this step.
 - Milestone 3: Vector embeddings (`code_chunks.embedding`) are nullable in schema and deferred to Milestone 4.
+- Milestone 4: Evidence retrieval uses deterministic keyword/path/severity scoring rather than dense vector embeddings; embedding-based hybrid ranking can be added on top of `code_chunks.embedding` without breaking the `EvidenceBundle` contract.
+- Milestone 4: Incident and evidence API tests execute against `InMemoryIncidentStore`; `PostgresIncidentStore` and `004_incidents.sql` were built and typechecked, not executed against a live PostgreSQL instance in this step.

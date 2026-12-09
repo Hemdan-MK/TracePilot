@@ -13,9 +13,11 @@ import type {
 } from "@tracepilot/contracts";
 import {
   InMemoryIdentityStore,
+  InMemoryIncidentStore,
   InMemoryLogStore,
   InMemoryRepositoryStore,
   type IdentityStore,
+  type IncidentStore,
   type LogStore,
   type RepositoryStore,
 } from "@tracepilot/database";
@@ -31,6 +33,7 @@ import {
 import { HttpError } from "./errors.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createConnectionsRouter } from "./routes/connections.js";
+import { createIncidentsRouter } from "./routes/incidents.js";
 import { createLogSourcesRouter } from "./routes/log-sources.js";
 import { createRepositoriesRouter } from "./routes/repositories.js";
 import { createWorkspacesRouter } from "./routes/workspaces.js";
@@ -43,6 +46,7 @@ export interface CreateAppOptions {
   identityStore?: IdentityStore;
   logStore?: LogStore;
   repositoryStore?: RepositoryStore;
+  incidentStore?: IncidentStore;
   githubClient?: GitHubProviderClient;
   checkDatabase?: () => Promise<DependencyCheck>;
 }
@@ -57,6 +61,7 @@ export function createApp(options: CreateAppOptions): Express {
   const logStore = options.logStore ?? new InMemoryLogStore();
   const repositoryStore =
     options.repositoryStore ?? new InMemoryRepositoryStore();
+  const incidentStore = options.incidentStore ?? new InMemoryIncidentStore();
   const githubClient =
     options.githubClient ?? new FixtureGitHubProviderClient();
   const secureCookies = config.NODE_ENV === "production";
@@ -141,6 +146,15 @@ export function createApp(options: CreateAppOptions): Express {
       repositoryStore,
       githubClient,
       encryptionSecret: config.SESSION_SECRET,
+    }),
+  );
+  app.use(
+    "/api/v1/incidents",
+    createIncidentsRouter({
+      identityStore,
+      incidentStore,
+      repositoryStore,
+      logStore,
     }),
   );
 

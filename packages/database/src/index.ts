@@ -67,3 +67,8 @@ export {
   type StoredProviderConnection,
   type UpsertRepositoryInput,
 } from "./repository-store.js";
+export {
+  InMemoryIncidentStore,
+  PostgresIncidentStore,
+  type IncidentStore,
+} from "./incident-store.js";

@@ -4,6 +4,7 @@ import {
   closeDatabasePool,
   createDatabasePool,
   PostgresIdentityStore,
+  PostgresIncidentStore,
   PostgresLogStore,
   PostgresRepositoryStore,
   runMigrations,
@@ -25,6 +26,7 @@ const pool = createDatabasePool(config.DATABASE_URL);
 const identityStore = new PostgresIdentityStore(pool);
 const logStore = new PostgresLogStore(pool);
 const repositoryStore = new PostgresRepositoryStore(pool);
+const incidentStore = new PostgresIncidentStore(pool);
 const githubClient =
   config.GITHUB_CLIENT_ID && config.GITHUB_CLIENT_SECRET
     ? new HttpGitHubProviderClient({
@@ -39,6 +41,7 @@ const app = createApp({
   identityStore,
   logStore,
   repositoryStore,
+  incidentStore,
   githubClient,
   checkDatabase: async () => {
     const health = await checkDatabaseHealth(pool);
