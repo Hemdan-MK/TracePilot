@@ -3,6 +3,8 @@ import {
   checkDatabaseHealth,
   closeDatabasePool,
   createDatabasePool,
+  PostgresIdentityStore,
+  runMigrations,
 } from "@tracepilot/database";
 import { createLogger } from "@tracepilot/observability";
 import { createApp } from "./app.js";
@@ -14,10 +16,12 @@ const logger = createLogger({
 });
 
 const pool = createDatabasePool(config.DATABASE_URL);
+const identityStore = new PostgresIdentityStore(pool);
 
 const app = createApp({
   config,
   logger,
+  identityStore,
   checkDatabase: async () => {
     const health = await checkDatabaseHealth(pool);
     if (!health.ok) {
@@ -35,18 +39,36 @@ const app = createApp({
   },
 });
 
-const server = app.listen(config.PORT, () => {
-  logger.info({ port: config.PORT, env: config.NODE_ENV }, "api_listening");
-});
-
-async function shutdown(signal: string): Promise<void> {
-  logger.info({ signal }, "api_shutting_down");
-  server.close(async () => {
+async function start(): Promise<void> {
+  try {
+    const applied = await runMigrations(pool);
+    if (applied.length > 0) {
+      logger.info({ applied }, "database_migrations_applied");
+    }
+  } catch (error) {
+    logger.error(
+      { err: error instanceof Error ? { message: error.message } : undefined },
+      "database_migration_failed",
+    );
     await closeDatabasePool(pool);
-    logger.info("api_shutdown_complete");
-    process.exit(0);
+    process.exit(1);
+  }
+
+  const server = app.listen(config.PORT, () => {
+    logger.info({ port: config.PORT, env: config.NODE_ENV }, "api_listening");
   });
+
+  async function shutdown(signal: string): Promise<void> {
+    logger.info({ signal }, "api_shutting_down");
+    server.close(async () => {
+      await closeDatabasePool(pool);
+      logger.info("api_shutdown_complete");
+      process.exit(0);
+    });
+  }
+
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
-process.on("SIGINT", () => void shutdown("SIGINT"));
-process.on("SIGTERM", () => void shutdown("SIGTERM"));
+void start();

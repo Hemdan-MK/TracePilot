@@ -3,7 +3,7 @@
 | Milestone | Status | Evidence / notes |
 |---|---|---|
 | 0. Foundation | Done | TypeScript npm workspaces, ESLint, Vitest (5 files, 14 tests), Docker Compose (`pgvector/pgvector:pg16`, `redis:7-alpine`), `config`/`contracts`/`database`/`observability` packages, `api`/`worker`/`web` skeletons, CI workflow |
-| 1. Workspace and access | Not started | |
+| 1. Workspace and access | Done | SQL migration `001_workspace_and_access.sql` + migration runner, `PostgresIdentityStore` & `InMemoryIdentityStore`, scrypt password hashing, `HttpOnly` SHA-256 session cookies, server-side RBAC (`workspace_owner`, `admin`, `engineer`, `viewer`), audit events, web auth/workspace UI, 7 test files / 20 tests passing |
 | 2. Synthetic log ingestion | Not started | |
 | 3. Repository ingestion | Not started | |
 | 4. Evidence retrieval | Not started | |
@@ -17,8 +17,11 @@
 Record dated architecture and product decisions here.
 - 2026-12-09: Selected `npm` workspaces (matching local Node 24 / npm 11 environment), `zod` for runtime env/contract validation, `pino` for structured JSON logging with built-in secret redaction, `pg` for PostgreSQL connectivity, Express for the API, Vite + React for the web dashboard, and Vitest for unit/integration testing.
 - 2026-12-09: Kept `SANDBOX_RUNTIME=disabled` by default until isolated sandbox execution is implemented and verified in Milestone 7.
+- 2026-12-09: Implemented password hashing using Node built-in `crypto.scryptSync` + `crypto.timingSafeEqual` and opaque `HttpOnly` session tokens stored as SHA-256 hashes in PostgreSQL (`sessions` table).
+- 2026-12-09: Enforced server-side workspace isolation (`403 FORBIDDEN` for non-members/revoked members) and prevented `admin` from assigning `workspace_owner`.
 
 ## Known limitations
 Record incomplete, mocked, or deliberately deferred functionality here.
 - Milestone 0: Database migrations/schema tables, Redis client integration in worker/API, authentication, and domain packages (`github`, `repository-index`, `log-ingestion`, `agent-workflows`, `mcp`, `llm`) are deferred to Milestones 1–8 per the roadmap.
 - Milestone 0: Local Docker Compose services (`postgres`, `redis`) were validated via `docker compose config --quiet`; live container startup and DB integration tests against a running Postgres/Redis instance were not executed in this step.
+- Milestone 1: API authorization and identity tests run against `InMemoryIdentityStore`; `PostgresIdentityStore` and `001_workspace_and_access.sql` were typechecked and built, but not executed against a live PostgreSQL instance in this step.

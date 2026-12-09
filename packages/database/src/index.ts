@@ -42,3 +42,13 @@ export async function checkDatabaseHealth(
 export async function closeDatabasePool(pool: DatabasePool): Promise<void> {
   await pool.end();
 }
+
+export { runMigrations } from "./migrations.js";
+export {
+  DuplicateResourceError,
+  InMemoryIdentityStore,
+  PostgresIdentityStore,
+  type IdentityStore,
+  type StoredSession,
+  type StoredUser,
+} from "./identity-store.js";

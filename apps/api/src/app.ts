@@ -12,14 +12,24 @@ import type {
   HealthResponse,
 } from "@tracepilot/contracts";
 import {
+  InMemoryIdentityStore,
+  type IdentityStore,
+} from "@tracepilot/database";
+import {
   REQUEST_ID_HEADER,
   resolveRequestId,
   type Logger,
 } from "@tracepilot/observability";
+import { HttpError } from "./errors.js";
+import { createAuthRouter } from "./routes/auth.js";
+import { createWorkspacesRouter } from "./routes/workspaces.js";
+
+export { HttpError };
 
 export interface CreateAppOptions {
   config: AppConfig;
   logger: Logger;
+  identityStore?: IdentityStore;
   checkDatabase?: () => Promise<DependencyCheck>;
 }
 
@@ -27,19 +37,10 @@ interface RequestWithContext extends Request {
   requestId?: string;
 }
 
-export class HttpError extends Error {
-  readonly statusCode: number;
-  readonly code: string;
-
-  constructor(statusCode: number, code: string, message: string) {
-    super(message);
-    this.statusCode = statusCode;
-    this.code = code;
-  }
-}
-
 export function createApp(options: CreateAppOptions): Express {
   const { config, logger, checkDatabase } = options;
+  const identityStore = options.identityStore ?? new InMemoryIdentityStore();
+  const secureCookies = config.NODE_ENV === "production";
   const app = express();
 
   app.disable("x-powered-by");
@@ -95,6 +96,12 @@ export function createApp(options: CreateAppOptions): Express {
 
     res.status(isDegraded ? 503 : 200).json(payload);
   });
+
+  app.use(
+    "/api/v1/auth",
+    createAuthRouter({ store: identityStore, secureCookies }),
+  );
+  app.use("/api/v1/workspaces", createWorkspacesRouter(identityStore));
 
   app.use((req: RequestWithContext, res: Response) => {
     const requestId = req.requestId ?? resolveRequestId(undefined);
