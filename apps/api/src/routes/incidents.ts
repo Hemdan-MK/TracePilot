@@ -3,18 +3,22 @@ import { z } from "zod";
 import {
   createIncidentRequestSchema,
   evidenceBundleRequestSchema,
+  startInvestigationRequestSchema,
   type WorkspaceRole,
 } from "@tracepilot/contracts";
+import { runInvestigationWorkflow } from "@tracepilot/agent-workflows";
 import type {
   IdentityStore,
   IncidentStore,
   LogStore,
   RepositoryStore,
+  WorkflowStore,
 } from "@tracepilot/database";
 import {
   buildEvidenceBundle,
   EvidenceRetrievalAccessError,
 } from "@tracepilot/evidence-retrieval";
+import type { LlmProviderAdapter } from "@tracepilot/llm";
 import { HttpError } from "../errors.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
 
@@ -53,8 +57,17 @@ export function createIncidentsRouter(options: {
   incidentStore: IncidentStore;
   repositoryStore: RepositoryStore;
   logStore: LogStore;
+  workflowStore: WorkflowStore;
+  llmAdapter: LlmProviderAdapter;
 }): Router {
-  const { identityStore, incidentStore, repositoryStore, logStore } = options;
+  const {
+    identityStore,
+    incidentStore,
+    repositoryStore,
+    logStore,
+    workflowStore,
+    llmAdapter,
+  } = options;
   const router = Router();
 
   router.use(requireAuth(identityStore));
@@ -234,6 +247,79 @@ export function createIncidentsRouter(options: {
           next(new HttpError(403, "FORBIDDEN", error.message));
           return;
         }
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:incidentId/investigations",
+    async (req: AuthenticatedRequest, res: Response, next) => {
+      try {
+        const user = req.authUser;
+        if (!user) {
+          throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
+        }
+        const parsedId = uuidSchema.safeParse(req.params["incidentId"]);
+        if (!parsedId.success) {
+          throw new HttpError(400, "VALIDATION_ERROR", "Invalid incidentId");
+        }
+        const incident = await incidentStore.findIncidentById(parsedId.data);
+        if (!incident) {
+          throw new HttpError(403, "FORBIDDEN", "Access denied");
+        }
+        await assertRole(
+          identityStore,
+          incident.workspaceId,
+          user.id,
+          WRITE_ROLES,
+        );
+
+        const parsedBody = startInvestigationRequestSchema.safeParse(
+          req.body ?? {},
+        );
+        if (!parsedBody.success) {
+          throw new HttpError(
+            400,
+            "VALIDATION_ERROR",
+            parsedBody.error.issues.map((i) => i.message).join("; "),
+          );
+        }
+
+        const result = await runInvestigationWorkflow({
+          workspaceId: incident.workspaceId,
+          incident,
+          initiatedBy: user.id,
+          workflowStore,
+          repositoryStore,
+          logStore,
+          llmAdapter,
+          ...(parsedBody.data.question !== undefined
+            ? { question: parsedBody.data.question }
+            : {}),
+          ...(parsedBody.data.traceId !== undefined
+            ? { traceId: parsedBody.data.traceId }
+            : {}),
+          ...(parsedBody.data.service !== undefined
+            ? { service: parsedBody.data.service }
+            : {}),
+        });
+
+        await identityStore.recordAuditEvent({
+          workspaceId: incident.workspaceId,
+          actorUserId: user.id,
+          action: "investigation.started",
+          resourceType: "workflow_run",
+          resourceId: result.run.id,
+          requestId: req.requestId ?? "unknown",
+          metadata: {
+            incidentId: incident.id,
+            state: result.run.state,
+          },
+        });
+
+        res.status(201).json(result);
+      } catch (error) {
         next(error);
       }
     },

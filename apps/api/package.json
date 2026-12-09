@@ -10,11 +10,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@tracepilot/agent-workflows": "*",
     "@tracepilot/config": "*",
     "@tracepilot/contracts": "*",
     "@tracepilot/database": "*",
     "@tracepilot/evidence-retrieval": "*",
     "@tracepilot/github": "*",
+    "@tracepilot/llm": "*",
     "@tracepilot/log-ingestion": "*",
     "@tracepilot/observability": "*",
     "@tracepilot/repository-index": "*",

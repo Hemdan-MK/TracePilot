@@ -72,3 +72,8 @@ export {
   PostgresIncidentStore,
   type IncidentStore,
 } from "./incident-store.js";
+export {
+  InMemoryWorkflowStore,
+  PostgresWorkflowStore,
+  type WorkflowStore,
+} from "./workflow-store.js";

@@ -16,15 +16,21 @@ import {
   InMemoryIncidentStore,
   InMemoryLogStore,
   InMemoryRepositoryStore,
+  InMemoryWorkflowStore,
   type IdentityStore,
   type IncidentStore,
   type LogStore,
   type RepositoryStore,
+  type WorkflowStore,
 } from "@tracepilot/database";
 import {
   FixtureGitHubProviderClient,
   type GitHubProviderClient,
 } from "@tracepilot/github";
+import {
+  DeterministicLlmAdapter,
+  type LlmProviderAdapter,
+} from "@tracepilot/llm";
 import {
   REQUEST_ID_HEADER,
   resolveRequestId,
@@ -36,6 +42,7 @@ import { createConnectionsRouter } from "./routes/connections.js";
 import { createIncidentsRouter } from "./routes/incidents.js";
 import { createLogSourcesRouter } from "./routes/log-sources.js";
 import { createRepositoriesRouter } from "./routes/repositories.js";
+import { createWorkflowRunsRouter } from "./routes/workflow-runs.js";
 import { createWorkspacesRouter } from "./routes/workspaces.js";
 
 export { HttpError };
@@ -47,7 +54,9 @@ export interface CreateAppOptions {
   logStore?: LogStore;
   repositoryStore?: RepositoryStore;
   incidentStore?: IncidentStore;
+  workflowStore?: WorkflowStore;
   githubClient?: GitHubProviderClient;
+  llmAdapter?: LlmProviderAdapter;
   checkDatabase?: () => Promise<DependencyCheck>;
 }
 
@@ -62,8 +71,10 @@ export function createApp(options: CreateAppOptions): Express {
   const repositoryStore =
     options.repositoryStore ?? new InMemoryRepositoryStore();
   const incidentStore = options.incidentStore ?? new InMemoryIncidentStore();
+  const workflowStore = options.workflowStore ?? new InMemoryWorkflowStore();
   const githubClient =
     options.githubClient ?? new FixtureGitHubProviderClient();
+  const llmAdapter = options.llmAdapter ?? new DeterministicLlmAdapter();
   const secureCookies = config.NODE_ENV === "production";
   const app = express();
 
@@ -155,6 +166,19 @@ export function createApp(options: CreateAppOptions): Express {
       incidentStore,
       repositoryStore,
       logStore,
+      workflowStore,
+      llmAdapter,
+    }),
+  );
+  app.use(
+    "/api/v1/workflow-runs",
+    createWorkflowRunsRouter({
+      identityStore,
+      workflowStore,
+      incidentStore,
+      repositoryStore,
+      logStore,
+      llmAdapter,
     }),
   );
 

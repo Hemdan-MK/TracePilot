@@ -37,3 +37,4 @@ export * from "./workspace-access.js";
 export * from "./log-ingestion.js";
 export * from "./repository-ingestion.js";
 export * from "./evidence-retrieval.js";
+export * from "./investigation-workflow.js";

@@ -7,12 +7,17 @@ import {
   PostgresIncidentStore,
   PostgresLogStore,
   PostgresRepositoryStore,
+  PostgresWorkflowStore,
   runMigrations,
 } from "@tracepilot/database";
 import {
   FixtureGitHubProviderClient,
   HttpGitHubProviderClient,
 } from "@tracepilot/github";
+import {
+  DeterministicLlmAdapter,
+  OpenAiCompatibleLlmAdapter,
+} from "@tracepilot/llm";
 import { createLogger } from "@tracepilot/observability";
 import { createApp } from "./app.js";
 
@@ -27,6 +32,14 @@ const identityStore = new PostgresIdentityStore(pool);
 const logStore = new PostgresLogStore(pool);
 const repositoryStore = new PostgresRepositoryStore(pool);
 const incidentStore = new PostgresIncidentStore(pool);
+const workflowStore = new PostgresWorkflowStore(pool);
+const llmAdapter =
+  config.LLM_API_KEY && config.LLM_MODEL
+    ? new OpenAiCompatibleLlmAdapter({
+        apiKey: config.LLM_API_KEY,
+        model: config.LLM_MODEL,
+      })
+    : new DeterministicLlmAdapter();
 const githubClient =
   config.GITHUB_CLIENT_ID && config.GITHUB_CLIENT_SECRET
     ? new HttpGitHubProviderClient({
@@ -42,7 +55,9 @@ const app = createApp({
   logStore,
   repositoryStore,
   incidentStore,
+  workflowStore,
   githubClient,
+  llmAdapter,
   checkDatabase: async () => {
     const health = await checkDatabaseHealth(pool);
     if (!health.ok) {
