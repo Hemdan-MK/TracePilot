@@ -1,0 +1,146 @@
+import cors from "cors";
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
+import type { AppConfig } from "@tracepilot/config";
+import type {
+  ApiErrorResponse,
+  DependencyCheck,
+  HealthResponse,
+} from "@tracepilot/contracts";
+import {
+  REQUEST_ID_HEADER,
+  resolveRequestId,
+  type Logger,
+} from "@tracepilot/observability";
+
+export interface CreateAppOptions {
+  config: AppConfig;
+  logger: Logger;
+  checkDatabase?: () => Promise<DependencyCheck>;
+}
+
+interface RequestWithContext extends Request {
+  requestId?: string;
+}
+
+export class HttpError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+
+  constructor(statusCode: number, code: string, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export function createApp(options: CreateAppOptions): Express {
+  const { config, logger, checkDatabase } = options;
+  const app = express();
+
+  app.disable("x-powered-by");
+
+  app.use(
+    cors({
+      origin: config.WEB_ORIGIN,
+      credentials: true,
+    }),
+  );
+  app.use(express.json({ limit: "1mb" }));
+
+  app.use((req: RequestWithContext, res: Response, next: NextFunction) => {
+    const requestId = resolveRequestId(req.headers[REQUEST_ID_HEADER]);
+    req.requestId = requestId;
+    res.setHeader(REQUEST_ID_HEADER, requestId);
+
+    const start = Date.now();
+    res.on("finish", () => {
+      logger.info(
+        {
+          requestId,
+          method: req.method,
+          path: req.originalUrl,
+          statusCode: res.statusCode,
+          durationMs: Date.now() - start,
+        },
+        "http_request",
+      );
+    });
+
+    next();
+  });
+
+  app.get("/api/v1/health", async (req: RequestWithContext, res: Response) => {
+    const requestId = req.requestId ?? resolveRequestId(undefined);
+    const databaseCheck: DependencyCheck = checkDatabase
+      ? await checkDatabase()
+      : { status: "not_configured" };
+
+    const isDegraded = databaseCheck.status === "down";
+
+    const payload: HealthResponse = {
+      status: isDegraded ? "degraded" : "ok",
+      service: "tracepilot-api",
+      version: "0.1.0",
+      requestId,
+      timestamp: new Date().toISOString(),
+      dependencies: {
+        database: databaseCheck,
+      },
+    };
+
+    res.status(isDegraded ? 503 : 200).json(payload);
+  });
+
+  app.use((req: RequestWithContext, res: Response) => {
+    const requestId = req.requestId ?? resolveRequestId(undefined);
+    const errorBody: ApiErrorResponse = {
+      error: {
+        code: "NOT_FOUND",
+        message: `Route ${req.method} ${req.originalUrl} not found`,
+        requestId,
+      },
+    };
+    res.status(404).json(errorBody);
+  });
+
+  app.use(
+    (
+      err: unknown,
+      req: RequestWithContext,
+      res: Response,
+      _next: NextFunction,
+    ) => {
+      const requestId = req.requestId ?? resolveRequestId(undefined);
+      const statusCode = err instanceof HttpError ? err.statusCode : 500;
+      const code = err instanceof HttpError ? err.code : "INTERNAL_ERROR";
+      const message =
+        err instanceof HttpError ? err.message : "An unexpected error occurred";
+
+      logger.error(
+        {
+          requestId,
+          statusCode,
+          code,
+          err: err instanceof Error ? { message: err.message } : undefined,
+        },
+        "http_error",
+      );
+
+      const errorBody: ApiErrorResponse = {
+        error: {
+          code,
+          message,
+          requestId,
+        },
+      };
+      res.status(statusCode).json(errorBody);
+    },
+  );
+
+  return app;
+}

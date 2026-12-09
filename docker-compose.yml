@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: tracepilot-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tracepilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tracepilot}
+      POSTGRES_DB: ${POSTGRES_DB:-tracepilot}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - tracepilot_postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tracepilot} -d ${POSTGRES_DB:-tracepilot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tracepilot-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - tracepilot_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  tracepilot_postgres_data:
+  tracepilot_redis_data:

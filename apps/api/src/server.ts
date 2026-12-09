@@ -1,0 +1,52 @@
+import { loadConfig } from "@tracepilot/config";
+import {
+  checkDatabaseHealth,
+  closeDatabasePool,
+  createDatabasePool,
+} from "@tracepilot/database";
+import { createLogger } from "@tracepilot/observability";
+import { createApp } from "./app.js";
+
+const config = loadConfig();
+const logger = createLogger({
+  service: "tracepilot-api",
+  level: config.LOG_LEVEL,
+});
+
+const pool = createDatabasePool(config.DATABASE_URL);
+
+const app = createApp({
+  config,
+  logger,
+  checkDatabase: async () => {
+    const health = await checkDatabaseHealth(pool);
+    if (!health.ok) {
+      return {
+        status: "down",
+        details: health.error ?? "Database unreachable",
+      };
+    }
+    return {
+      status: "ok",
+      details: health.pgvectorEnabled
+        ? "pgvector enabled"
+        : "pgvector extension not detected",
+    };
+  },
+});
+
+const server = app.listen(config.PORT, () => {
+  logger.info({ port: config.PORT, env: config.NODE_ENV }, "api_listening");
+});
+
+async function shutdown(signal: string): Promise<void> {
+  logger.info({ signal }, "api_shutting_down");
+  server.close(async () => {
+    await closeDatabasePool(pool);
+    logger.info("api_shutdown_complete");
+    process.exit(0);
+  });
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));

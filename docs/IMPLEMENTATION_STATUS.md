@@ -1,0 +1,24 @@
+# TracePilot Implementation Status
+
+| Milestone | Status | Evidence / notes |
+|---|---|---|
+| 0. Foundation | Done | TypeScript npm workspaces, ESLint, Vitest (5 files, 14 tests), Docker Compose (`pgvector/pgvector:pg16`, `redis:7-alpine`), `config`/`contracts`/`database`/`observability` packages, `api`/`worker`/`web` skeletons, CI workflow |
+| 1. Workspace and access | Not started | |
+| 2. Synthetic log ingestion | Not started | |
+| 3. Repository ingestion | Not started | |
+| 4. Evidence retrieval | Not started | |
+| 5. Investigation workflow | Not started | |
+| 6. MCP and tools | Not started | |
+| 7. Patch proposal and sandbox | Not started | |
+| 8. Draft PR workflow | Not started | |
+| 9. Evaluation and portfolio release | Not started | |
+
+## Decisions log
+Record dated architecture and product decisions here.
+- 2026-12-09: Selected `npm` workspaces (matching local Node 24 / npm 11 environment), `zod` for runtime env/contract validation, `pino` for structured JSON logging with built-in secret redaction, `pg` for PostgreSQL connectivity, Express for the API, Vite + React for the web dashboard, and Vitest for unit/integration testing.
+- 2026-12-09: Kept `SANDBOX_RUNTIME=disabled` by default until isolated sandbox execution is implemented and verified in Milestone 7.
+
+## Known limitations
+Record incomplete, mocked, or deliberately deferred functionality here.
+- Milestone 0: Database migrations/schema tables, Redis client integration in worker/API, authentication, and domain packages (`github`, `repository-index`, `log-ingestion`, `agent-workflows`, `mcp`, `llm`) are deferred to Milestones 1–8 per the roadmap.
+- Milestone 0: Local Docker Compose services (`postgres`, `redis`) were validated via `docker compose config --quiet`; live container startup and DB integration tests against a running Postgres/Redis instance were not executed in this step.

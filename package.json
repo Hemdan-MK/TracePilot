@@ -1,0 +1,38 @@
+{
+  "name": "tracepilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@tracepilot/config --workspace=@tracepilot/contracts --workspace=@tracepilot/database --workspace=@tracepilot/observability",
+    "build:apps": "npm run build --workspace=@tracepilot/api --workspace=@tracepilot/worker --workspace=@tracepilot/web",
+    "build": "npm run build:packages && npm run build:apps",
+    "lint": "eslint .",
+    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "dev:api": "npm run dev --workspace=@tracepilot/api",
+    "dev:worker": "npm run dev --workspace=@tracepilot/worker",
+    "dev:web": "npm run dev --workspace=@tracepilot/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@types/node": "^22.10.5",
+    "@vitest/coverage-v8": "^3.0.4",
+    "eslint": "^9.18.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
+    "globals": "^15.14.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.21.0",
+    "vitest": "^3.0.4"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  }
+}
