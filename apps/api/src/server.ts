@@ -5,8 +5,13 @@ import {
   createDatabasePool,
   PostgresIdentityStore,
   PostgresLogStore,
+  PostgresRepositoryStore,
   runMigrations,
 } from "@tracepilot/database";
+import {
+  FixtureGitHubProviderClient,
+  HttpGitHubProviderClient,
+} from "@tracepilot/github";
 import { createLogger } from "@tracepilot/observability";
 import { createApp } from "./app.js";
 
@@ -19,12 +24,22 @@ const logger = createLogger({
 const pool = createDatabasePool(config.DATABASE_URL);
 const identityStore = new PostgresIdentityStore(pool);
 const logStore = new PostgresLogStore(pool);
+const repositoryStore = new PostgresRepositoryStore(pool);
+const githubClient =
+  config.GITHUB_CLIENT_ID && config.GITHUB_CLIENT_SECRET
+    ? new HttpGitHubProviderClient({
+        clientId: config.GITHUB_CLIENT_ID,
+        clientSecret: config.GITHUB_CLIENT_SECRET,
+      })
+    : new FixtureGitHubProviderClient();
 
 const app = createApp({
   config,
   logger,
   identityStore,
   logStore,
+  repositoryStore,
+  githubClient,
   checkDatabase: async () => {
     const health = await checkDatabaseHealth(pool);
     if (!health.ok) {

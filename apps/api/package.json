@@ -13,8 +13,10 @@
     "@tracepilot/config": "*",
     "@tracepilot/contracts": "*",
     "@tracepilot/database": "*",
+    "@tracepilot/github": "*",
     "@tracepilot/log-ingestion": "*",
     "@tracepilot/observability": "*",
+    "@tracepilot/repository-index": "*",
     "cors": "^2.8.5",
     "express": "^4.21.2"
   },

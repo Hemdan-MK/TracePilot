@@ -58,3 +58,12 @@ export {
   type CreateLogEventRecord,
   type LogStore,
 } from "./log-store.js";
+export {
+  InMemoryRepositoryStore,
+  PostgresRepositoryStore,
+  type PersistIndexChunkInput,
+  type PersistIndexFileInput,
+  type RepositoryStore,
+  type StoredProviderConnection,
+  type UpsertRepositoryInput,
+} from "./repository-store.js";

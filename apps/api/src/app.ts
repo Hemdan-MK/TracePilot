@@ -14,9 +14,15 @@ import type {
 import {
   InMemoryIdentityStore,
   InMemoryLogStore,
+  InMemoryRepositoryStore,
   type IdentityStore,
   type LogStore,
+  type RepositoryStore,
 } from "@tracepilot/database";
+import {
+  FixtureGitHubProviderClient,
+  type GitHubProviderClient,
+} from "@tracepilot/github";
 import {
   REQUEST_ID_HEADER,
   resolveRequestId,
@@ -24,7 +30,9 @@ import {
 } from "@tracepilot/observability";
 import { HttpError } from "./errors.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createConnectionsRouter } from "./routes/connections.js";
 import { createLogSourcesRouter } from "./routes/log-sources.js";
+import { createRepositoriesRouter } from "./routes/repositories.js";
 import { createWorkspacesRouter } from "./routes/workspaces.js";
 
 export { HttpError };
@@ -34,6 +42,8 @@ export interface CreateAppOptions {
   logger: Logger;
   identityStore?: IdentityStore;
   logStore?: LogStore;
+  repositoryStore?: RepositoryStore;
+  githubClient?: GitHubProviderClient;
   checkDatabase?: () => Promise<DependencyCheck>;
 }
 
@@ -45,6 +55,10 @@ export function createApp(options: CreateAppOptions): Express {
   const { config, logger, checkDatabase } = options;
   const identityStore = options.identityStore ?? new InMemoryIdentityStore();
   const logStore = options.logStore ?? new InMemoryLogStore();
+  const repositoryStore =
+    options.repositoryStore ?? new InMemoryRepositoryStore();
+  const githubClient =
+    options.githubClient ?? new FixtureGitHubProviderClient();
   const secureCookies = config.NODE_ENV === "production";
   const app = express();
 
@@ -110,6 +124,24 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(
     "/api/v1/log-sources",
     createLogSourcesRouter({ identityStore, logStore }),
+  );
+  app.use(
+    "/api/v1/connections",
+    createConnectionsRouter({
+      identityStore,
+      repositoryStore,
+      githubClient,
+      encryptionSecret: config.SESSION_SECRET,
+    }),
+  );
+  app.use(
+    "/api/v1/repositories",
+    createRepositoriesRouter({
+      identityStore,
+      repositoryStore,
+      githubClient,
+      encryptionSecret: config.SESSION_SECRET,
+    }),
   );
 
   app.use((req: RequestWithContext, res: Response) => {

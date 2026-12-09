@@ -35,3 +35,4 @@ export type ApiErrorResponse = z.infer<typeof apiErrorSchema>;
 
 export * from "./workspace-access.js";
 export * from "./log-ingestion.js";
+export * from "./repository-ingestion.js";
