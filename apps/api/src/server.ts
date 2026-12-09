@@ -4,6 +4,7 @@ import {
   closeDatabasePool,
   createDatabasePool,
   PostgresIdentityStore,
+  PostgresLogStore,
   runMigrations,
 } from "@tracepilot/database";
 import { createLogger } from "@tracepilot/observability";
@@ -17,11 +18,13 @@ const logger = createLogger({
 
 const pool = createDatabasePool(config.DATABASE_URL);
 const identityStore = new PostgresIdentityStore(pool);
+const logStore = new PostgresLogStore(pool);
 
 const app = createApp({
   config,
   logger,
   identityStore,
+  logStore,
   checkDatabase: async () => {
     const health = await checkDatabaseHealth(pool);
     if (!health.ok) {

@@ -13,7 +13,9 @@ import type {
 } from "@tracepilot/contracts";
 import {
   InMemoryIdentityStore,
+  InMemoryLogStore,
   type IdentityStore,
+  type LogStore,
 } from "@tracepilot/database";
 import {
   REQUEST_ID_HEADER,
@@ -22,6 +24,7 @@ import {
 } from "@tracepilot/observability";
 import { HttpError } from "./errors.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createLogSourcesRouter } from "./routes/log-sources.js";
 import { createWorkspacesRouter } from "./routes/workspaces.js";
 
 export { HttpError };
@@ -30,6 +33,7 @@ export interface CreateAppOptions {
   config: AppConfig;
   logger: Logger;
   identityStore?: IdentityStore;
+  logStore?: LogStore;
   checkDatabase?: () => Promise<DependencyCheck>;
 }
 
@@ -40,6 +44,7 @@ interface RequestWithContext extends Request {
 export function createApp(options: CreateAppOptions): Express {
   const { config, logger, checkDatabase } = options;
   const identityStore = options.identityStore ?? new InMemoryIdentityStore();
+  const logStore = options.logStore ?? new InMemoryLogStore();
   const secureCookies = config.NODE_ENV === "production";
   const app = express();
 
@@ -51,7 +56,7 @@ export function createApp(options: CreateAppOptions): Express {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "3mb" }));
 
   app.use((req: RequestWithContext, res: Response, next: NextFunction) => {
     const requestId = resolveRequestId(req.headers[REQUEST_ID_HEADER]);
@@ -102,6 +107,10 @@ export function createApp(options: CreateAppOptions): Express {
     createAuthRouter({ store: identityStore, secureCookies }),
   );
   app.use("/api/v1/workspaces", createWorkspacesRouter(identityStore));
+  app.use(
+    "/api/v1/log-sources",
+    createLogSourcesRouter({ identityStore, logStore }),
+  );
 
   app.use((req: RequestWithContext, res: Response) => {
     const requestId = req.requestId ?? resolveRequestId(undefined);

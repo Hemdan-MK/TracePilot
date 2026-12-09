@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build:packages": "npm run build --workspace=@tracepilot/config --workspace=@tracepilot/contracts --workspace=@tracepilot/database --workspace=@tracepilot/observability",
+    "build:packages": "npm run build --workspace=@tracepilot/config --workspace=@tracepilot/contracts --workspace=@tracepilot/database --workspace=@tracepilot/observability --workspace=@tracepilot/log-ingestion",
     "build:apps": "npm run build --workspace=@tracepilot/api --workspace=@tracepilot/worker --workspace=@tracepilot/web",
     "build": "npm run build:packages && npm run build:apps",
     "lint": "eslint .",

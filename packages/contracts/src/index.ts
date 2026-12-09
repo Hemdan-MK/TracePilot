@@ -34,3 +34,4 @@ export const apiErrorSchema = z.object({
 export type ApiErrorResponse = z.infer<typeof apiErrorSchema>;
 
 export * from "./workspace-access.js";
+export * from "./log-ingestion.js";

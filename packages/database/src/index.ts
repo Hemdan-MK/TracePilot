@@ -52,3 +52,9 @@ export {
   type StoredSession,
   type StoredUser,
 } from "./identity-store.js";
+export {
+  InMemoryLogStore,
+  PostgresLogStore,
+  type CreateLogEventRecord,
+  type LogStore,
+} from "./log-store.js";

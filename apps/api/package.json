@@ -13,6 +13,7 @@
     "@tracepilot/config": "*",
     "@tracepilot/contracts": "*",
     "@tracepilot/database": "*",
+    "@tracepilot/log-ingestion": "*",
     "@tracepilot/observability": "*",
     "cors": "^2.8.5",
     "express": "^4.21.2"
