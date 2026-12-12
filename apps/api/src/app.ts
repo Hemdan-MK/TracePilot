@@ -16,18 +16,22 @@ import {
   InMemoryIncidentStore,
   InMemoryLogStore,
   InMemoryPatchSandboxStore,
+  InMemoryPullRequestStore,
   InMemoryRepositoryStore,
   InMemoryWorkflowStore,
   type IdentityStore,
   type IncidentStore,
   type LogStore,
   type PatchSandboxStore,
+  type PullRequestStore,
   type RepositoryStore,
   type WorkflowStore,
 } from "@tracepilot/database";
 import {
   FixtureGitHubProviderClient,
+  FixtureGitHubWriteClient,
   type GitHubProviderClient,
+  type GitHubWriteClient,
 } from "@tracepilot/github";
 import {
   DeterministicLlmAdapter,
@@ -66,7 +70,9 @@ export interface CreateAppOptions {
   incidentStore?: IncidentStore;
   workflowStore?: WorkflowStore;
   patchSandboxStore?: PatchSandboxStore;
+  pullRequestStore?: PullRequestStore;
   githubClient?: GitHubProviderClient;
+  githubWriteClient?: GitHubWriteClient;
   llmAdapter?: LlmProviderAdapter;
   sandboxRunner?: SandboxRunner;
   checkDatabase?: () => Promise<DependencyCheck>;
@@ -86,8 +92,12 @@ export function createApp(options: CreateAppOptions): Express {
   const workflowStore = options.workflowStore ?? new InMemoryWorkflowStore();
   const patchSandboxStore =
     options.patchSandboxStore ?? new InMemoryPatchSandboxStore();
+  const pullRequestStore =
+    options.pullRequestStore ?? new InMemoryPullRequestStore();
   const githubClient =
     options.githubClient ?? new FixtureGitHubProviderClient();
+  const githubWriteClient =
+    options.githubWriteClient ?? new FixtureGitHubWriteClient();
   const llmAdapter = options.llmAdapter ?? new DeterministicLlmAdapter();
   const sandboxRunner = options.sandboxRunner ?? new DisabledSandboxRunner();
   const secureCookies = config.NODE_ENV === "production";
@@ -204,7 +214,14 @@ export function createApp(options: CreateAppOptions): Express {
     createPatchProposalsRouter({
       identityStore,
       patchSandboxStore,
+      pullRequestStore,
       workflowStore,
+      incidentStore,
+      repositoryStore,
+      logStore,
+      githubClient,
+      githubWriteClient,
+      encryptionSecret: config.SESSION_SECRET,
       sandboxRunner,
       sandboxLimits: {
         maxCpu: config.SANDBOX_MAX_CPU,

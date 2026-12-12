@@ -1,15 +1,25 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import {
+  createDraftPrRequestSchema,
   runSandboxTestsRequestSchema,
   type WorkspaceRole,
 } from "@tracepilot/contracts";
 import { assertValidTransition } from "@tracepilot/agent-workflows";
 import type {
   IdentityStore,
+  IncidentStore,
+  LogStore,
   PatchSandboxStore,
+  PullRequestStore,
+  RepositoryStore,
   WorkflowStore,
 } from "@tracepilot/database";
+import type {
+  GitHubProviderClient,
+  GitHubWriteClient,
+} from "@tracepilot/github";
+import { ToolGateway } from "@tracepilot/mcp";
 import type { SandboxRunner } from "@tracepilot/sandbox-runner";
 import { HttpError } from "../errors.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
@@ -47,7 +57,14 @@ async function assertRole(
 export function createPatchProposalsRouter(options: {
   identityStore: IdentityStore;
   patchSandboxStore: PatchSandboxStore;
+  pullRequestStore: PullRequestStore;
   workflowStore: WorkflowStore;
+  incidentStore: IncidentStore;
+  repositoryStore: RepositoryStore;
+  logStore: LogStore;
+  githubClient: GitHubProviderClient;
+  githubWriteClient: GitHubWriteClient;
+  encryptionSecret: string;
   sandboxRunner: SandboxRunner;
   sandboxLimits: {
     maxCpu: number;
@@ -58,7 +75,14 @@ export function createPatchProposalsRouter(options: {
   const {
     identityStore,
     patchSandboxStore,
+    pullRequestStore,
     workflowStore,
+    incidentStore,
+    repositoryStore,
+    logStore,
+    githubClient,
+    githubWriteClient,
+    encryptionSecret,
     sandboxRunner,
     sandboxLimits,
   } = options;
@@ -269,6 +293,254 @@ export function createPatchProposalsRouter(options: {
         }
 
         res.status(201).json({ execution });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:patchId/pr-approval-token",
+    async (req: AuthenticatedRequest, res: Response, next) => {
+      try {
+        const user = req.authUser;
+        if (!user) throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
+        const parsedId = uuidSchema.safeParse(req.params["patchId"]);
+        if (!parsedId.success) throw new HttpError(400, "VALIDATION_ERROR", "Invalid patchId");
+
+        const patch = await patchSandboxStore.findPatchProposalById(parsedId.data);
+        if (!patch) throw new HttpError(403, "FORBIDDEN", "Access denied");
+        await assertRole(identityStore, patch.workspaceId, user.id, WRITE_ROLES);
+
+        if (patch.status !== "approved") {
+          throw new HttpError(
+            403,
+            "APPROVAL_REQUIRED",
+            "Patch proposal must be approved before issuing a PR approval token",
+          );
+        }
+
+        const run = await workflowStore.findWorkflowRunById(patch.workflowRunId);
+        if (
+          run &&
+          (run.state === "tests_completed" || run.state === "awaiting_approval")
+        ) {
+          assertValidTransition(run.state, "awaiting_pr_approval");
+          await workflowStore.updateWorkflowRunState({
+            runId: run.id,
+            state: "awaiting_pr_approval",
+          });
+        }
+
+        const issued = await pullRequestStore.issueApprovalToken({
+          workspaceId: patch.workspaceId,
+          patchProposalId: patch.id,
+          issuedToUserId: user.id,
+        });
+
+        await identityStore.recordAuditEvent({
+          workspaceId: patch.workspaceId,
+          actorUserId: user.id,
+          action: "pr_approval_token.issued",
+          resourceType: "patch_proposal",
+          resourceId: patch.id,
+          requestId: req.requestId ?? "unknown",
+          metadata: { expiresAt: issued.expiresAt },
+        });
+
+        res.status(201).json({
+          approvalToken: issued.rawToken,
+          patchProposalId: issued.patchProposalId,
+          expiresAt: issued.expiresAt,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/:patchId/create-draft-pr",
+    async (req: AuthenticatedRequest, res: Response, next) => {
+      try {
+        const user = req.authUser;
+        if (!user) throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
+        const parsedId = uuidSchema.safeParse(req.params["patchId"]);
+        if (!parsedId.success) throw new HttpError(400, "VALIDATION_ERROR", "Invalid patchId");
+
+        const patch = await patchSandboxStore.findPatchProposalById(parsedId.data);
+        if (!patch) throw new HttpError(403, "FORBIDDEN", "Access denied");
+        await assertRole(identityStore, patch.workspaceId, user.id, WRITE_ROLES);
+
+        if (patch.status !== "approved") {
+          throw new HttpError(
+            403,
+            "APPROVAL_REQUIRED",
+            "Patch proposal must be approved before creating a draft PR",
+          );
+        }
+
+        const parsedBody = createDraftPrRequestSchema.safeParse(req.body ?? {});
+        if (!parsedBody.success) {
+          throw new HttpError(
+            400,
+            "VALIDATION_ERROR",
+            parsedBody.error.issues.map((i) => i.message).join("; "),
+          );
+        }
+
+        const existingPr = await pullRequestStore.findPullRequestByPatchId(
+          patch.id,
+        );
+        if (existingPr) {
+          throw new HttpError(
+            409,
+            "PR_ALREADY_EXISTS",
+            "A draft pull request already exists for this patch proposal",
+          );
+        }
+
+        const verification =
+          await pullRequestStore.verifyAndConsumeApprovalToken({
+            workspaceId: patch.workspaceId,
+            patchProposalId: patch.id,
+            userId: user.id,
+            rawToken: parsedBody.data.approvalToken,
+          });
+        if (!verification.valid) {
+          await identityStore.recordAuditEvent({
+            workspaceId: patch.workspaceId,
+            actorUserId: user.id,
+            action: "pull_request.denied",
+            resourceType: "patch_proposal",
+            resourceId: patch.id,
+            requestId: req.requestId ?? "unknown",
+            metadata: { reason: verification.reason ?? "invalid_token" },
+          });
+          throw new HttpError(
+            403,
+            "APPROVAL_REQUIRED",
+            verification.reason ?? "Invalid or expired approval token",
+          );
+        }
+
+        const run = await workflowStore.findWorkflowRunById(patch.workflowRunId);
+        if (!run) {
+          throw new HttpError(404, "NOT_FOUND", "Workflow run not found");
+        }
+        const incident = await incidentStore.findIncidentById(run.incidentId);
+        if (!incident) {
+          throw new HttpError(404, "NOT_FOUND", "Incident not found");
+        }
+        const repo = await repositoryStore.findRepositoryById(
+          incident.repositoryId,
+        );
+        if (!repo || repo.workspaceId !== patch.workspaceId || !repo.selected) {
+          throw new HttpError(403, "FORBIDDEN", "Repository is not authorized");
+        }
+
+        const branchName =
+          parsedBody.data.branchName ??
+          `tracepilot/fix-${patch.id.slice(0, 8)}`;
+        const prTitle =
+          parsedBody.data.title ?? `TracePilot: ${incident.title}`;
+        const prBody =
+          parsedBody.data.body ??
+          `${patch.diffSummary}\n\nBase commit: \`${patch.baseCommitSha}\`\n\n\`\`\`diff\n${patch.diffContent}\n\`\`\``;
+
+        // Route both write operations through ToolGateway with request-verified token
+        const verifiedToken = parsedBody.data.approvalToken;
+        const gateway = new ToolGateway({
+          identityStore,
+          repositoryStore,
+          logStore,
+          githubClient,
+          encryptionSecret,
+          githubWriteExecutor: githubWriteClient,
+          approvalVerifier: async ({ approvalToken }) => ({
+            valid: approvalToken === verifiedToken,
+          }),
+        });
+
+        const branchResult = await gateway.executeTool({
+          workspaceId: patch.workspaceId,
+          actorUserId: user.id,
+          workflowState: "awaiting_pr_approval",
+          requestId: req.requestId ?? "unknown",
+          toolName: "github.create_branch",
+          toolInput: {
+            repositoryId: repo.id,
+            branchName,
+            baseCommitSha: patch.baseCommitSha,
+          },
+          approvalToken: verifiedToken,
+        });
+        if (!branchResult.ok) {
+          throw new HttpError(
+            502,
+            "GITHUB_WRITE_FAILED",
+            branchResult.error?.message ?? "Failed to create branch",
+          );
+        }
+
+        const prResult = await gateway.executeTool({
+          workspaceId: patch.workspaceId,
+          actorUserId: user.id,
+          workflowState: "awaiting_pr_approval",
+          requestId: req.requestId ?? "unknown",
+          toolName: "github.create_draft_pull_request",
+          toolInput: {
+            repositoryId: repo.id,
+            headBranch: branchName,
+            baseBranch: repo.defaultBranch,
+            title: prTitle,
+            body: prBody,
+          },
+          approvalToken: verifiedToken,
+        });
+        if (!prResult.ok) {
+          throw new HttpError(
+            502,
+            "GITHUB_WRITE_FAILED",
+            prResult.error?.message ?? "Failed to create draft pull request",
+          );
+        }
+
+        const prData = prResult.data as { prNumber: number; url: string };
+        const pullRequest = await pullRequestStore.createPullRequest({
+          patchProposalId: patch.id,
+          workspaceId: patch.workspaceId,
+          providerPrId: String(prData.prNumber),
+          branchName,
+          url: prData.url,
+          status: "draft",
+          createdBy: user.id,
+        });
+
+        if (run.state === "awaiting_pr_approval") {
+          assertValidTransition(run.state, "pr_created");
+          await workflowStore.updateWorkflowRunState({
+            runId: run.id,
+            state: "pr_created",
+            completedAt: new Date().toISOString(),
+          });
+        }
+
+        await identityStore.recordAuditEvent({
+          workspaceId: patch.workspaceId,
+          actorUserId: user.id,
+          action: "pull_request.draft_created",
+          resourceType: "pull_request",
+          resourceId: pullRequest.id,
+          requestId: req.requestId ?? "unknown",
+          metadata: {
+            patchProposalId: patch.id,
+            branchName,
+            providerPrId: pullRequest.providerPrId,
+          },
+        });
+
+        res.status(201).json({ pullRequest });
       } catch (error) {
         next(error);
       }

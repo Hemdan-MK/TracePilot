@@ -9,3 +9,10 @@ export {
   type RepositorySnapshot,
   type RepositorySnapshotFile,
 } from "./provider.js";
+export {
+  FixtureGitHubWriteClient,
+  HttpGitHubWriteClient,
+  type CreateBranchInput,
+  type CreateDraftPrInput,
+  type GitHubWriteClient,
+} from "./write-executor.js";

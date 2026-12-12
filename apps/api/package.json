@@ -18,6 +18,7 @@
     "@tracepilot/github": "*",
     "@tracepilot/llm": "*",
     "@tracepilot/log-ingestion": "*",
+    "@tracepilot/mcp": "*",
     "@tracepilot/observability": "*",
     "@tracepilot/repository-index": "*",
     "@tracepilot/sandbox-runner": "*",

@@ -7,13 +7,16 @@ import {
   PostgresIncidentStore,
   PostgresLogStore,
   PostgresPatchSandboxStore,
+  PostgresPullRequestStore,
   PostgresRepositoryStore,
   PostgresWorkflowStore,
   runMigrations,
 } from "@tracepilot/database";
 import {
   FixtureGitHubProviderClient,
+  FixtureGitHubWriteClient,
   HttpGitHubProviderClient,
+  HttpGitHubWriteClient,
 } from "@tracepilot/github";
 import {
   DeterministicLlmAdapter,
@@ -39,6 +42,12 @@ const repositoryStore = new PostgresRepositoryStore(pool);
 const incidentStore = new PostgresIncidentStore(pool);
 const workflowStore = new PostgresWorkflowStore(pool);
 const patchSandboxStore = new PostgresPatchSandboxStore(pool);
+const pullRequestStore = new PostgresPullRequestStore(pool);
+const useHttpGitHub =
+  Boolean(config.GITHUB_CLIENT_ID) && Boolean(config.GITHUB_CLIENT_SECRET);
+const githubWriteClient = useHttpGitHub
+  ? new HttpGitHubWriteClient()
+  : new FixtureGitHubWriteClient();
 const sandboxRunner =
   config.SANDBOX_RUNTIME === "docker"
     ? new DockerSandboxRunner()
@@ -67,7 +76,9 @@ const app = createApp({
   incidentStore,
   workflowStore,
   patchSandboxStore,
+  pullRequestStore,
   githubClient,
+  githubWriteClient,
   llmAdapter,
   sandboxRunner,
   checkDatabase: async () => {
