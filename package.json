@@ -8,12 +8,13 @@
     "apps/*"
   ],
   "scripts": {
-    "build:packages": "npm run build --workspace=@tracepilot/config --workspace=@tracepilot/contracts --workspace=@tracepilot/database --workspace=@tracepilot/observability --workspace=@tracepilot/log-ingestion --workspace=@tracepilot/github --workspace=@tracepilot/repository-index --workspace=@tracepilot/evidence-retrieval --workspace=@tracepilot/llm --workspace=@tracepilot/agent-workflows --workspace=@tracepilot/mcp",
+    "build:packages": "npm run build --workspace=@tracepilot/config --workspace=@tracepilot/contracts --workspace=@tracepilot/database --workspace=@tracepilot/observability --workspace=@tracepilot/log-ingestion --workspace=@tracepilot/github --workspace=@tracepilot/repository-index --workspace=@tracepilot/evidence-retrieval --workspace=@tracepilot/llm --workspace=@tracepilot/agent-workflows --workspace=@tracepilot/mcp --workspace=@tracepilot/evaluation",
     "build:apps": "npm run build --workspace=@tracepilot/sandbox-runner --workspace=@tracepilot/api --workspace=@tracepilot/worker --workspace=@tracepilot/web",
     "build": "npm run build:packages && npm run build:apps",
     "lint": "eslint .",
     "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
+    "eval": "tsx scripts/run-eval.ts",
     "dev:api": "npm run dev --workspace=@tracepilot/api",
     "dev:worker": "npm run dev --workspace=@tracepilot/worker",
     "dev:web": "npm run dev --workspace=@tracepilot/web"

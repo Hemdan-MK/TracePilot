@@ -3,9 +3,27 @@ import {
   apiErrorSchema,
   authUserSchema,
   healthResponseSchema,
+  incidentSchema,
+  investigationReportSchema,
+  logSourceSchema,
+  patchProposalSchema,
+  prApprovalTokenResponseSchema,
+  pullRequestSchema,
+  repositorySchema,
+  sandboxExecutionSchema,
+  workflowRunSchema,
   workspaceSchema,
   type AuthUser,
   type HealthResponse,
+  type Incident,
+  type InvestigationReport,
+  type LogSource,
+  type PatchProposal,
+  type PrApprovalTokenResponse,
+  type PullRequestRecord,
+  type Repository,
+  type SandboxExecution,
+  type WorkflowRun,
   type Workspace,
 } from "@tracepilot/contracts";
 
@@ -14,6 +32,32 @@ const workspacesResponseSchema = z.object({
   workspaces: z.array(workspaceSchema),
 });
 const createWorkspaceResponseSchema = z.object({ workspace: workspaceSchema });
+const logSourcesResponseSchema = z.object({
+  logSources: z.array(logSourceSchema),
+});
+const createLogSourceResponseSchema = z.object({ logSource: logSourceSchema });
+const repositoriesResponseSchema = z.object({
+  repositories: z.array(repositorySchema),
+});
+const repositoryResponseSchema = z.object({ repository: repositorySchema });
+const incidentsResponseSchema = z.object({
+  incidents: z.array(incidentSchema),
+});
+const incidentResponseSchema = z.object({ incident: incidentSchema });
+const investigationResponseSchema = z.object({
+  run: workflowRunSchema,
+  report: investigationReportSchema.nullable(),
+});
+const patchProposalResponseSchema = z.object({
+  patch: patchProposalSchema,
+  run: workflowRunSchema.nullable().optional(),
+});
+const sandboxExecutionResponseSchema = z.object({
+  execution: sandboxExecutionSchema,
+});
+const pullRequestResponseSchema = z.object({
+  pullRequest: pullRequestSchema,
+});
 
 async function requestJson<T>(
   url: string,
@@ -138,4 +182,209 @@ export async function createWorkspace(
     fetchFn,
   );
   return result.workspace;
+}
+
+export async function connectFixtureGitHub(
+  workspaceId: string,
+  baseUrl = "",
+): Promise<Repository[]> {
+  const start = await requestJson(
+    `${baseUrl}/api/v1/connections/github/start?workspaceId=${encodeURIComponent(workspaceId)}`,
+    { method: "GET" },
+    z.object({ authorizeUrl: z.string(), state: z.string() }),
+  );
+  const cb = await requestJson(
+    `${baseUrl}/api/v1/connections/github/callback?code=demo-code&state=${encodeURIComponent(start.state)}`,
+    { method: "GET" },
+    z.object({ repositories: z.array(repositorySchema) }),
+  );
+  return cb.repositories;
+}
+
+export async function fetchRepositories(
+  workspaceId: string,
+  baseUrl = "",
+): Promise<Repository[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/repositories?workspaceId=${encodeURIComponent(workspaceId)}`,
+    { method: "GET" },
+    repositoriesResponseSchema,
+  );
+  return res.repositories;
+}
+
+export async function selectAndIndexRepository(
+  repositoryId: string,
+  baseUrl = "",
+): Promise<Repository> {
+  await requestJson(
+    `${baseUrl}/api/v1/repositories/${repositoryId}/select`,
+    { method: "POST", body: JSON.stringify({ selected: true }) },
+    repositoryResponseSchema,
+  );
+  const idx = await requestJson(
+    `${baseUrl}/api/v1/repositories/${repositoryId}/index`,
+    { method: "POST", body: JSON.stringify({}) },
+    z.object({ repository: repositorySchema }),
+  );
+  return idx.repository;
+}
+
+export async function fetchLogSources(
+  workspaceId: string,
+  baseUrl = "",
+): Promise<LogSource[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/log-sources?workspaceId=${encodeURIComponent(workspaceId)}`,
+    { method: "GET" },
+    logSourcesResponseSchema,
+  );
+  return res.logSources;
+}
+
+export async function createAndUploadSyntheticLogs(
+  input: {
+    workspaceId: string;
+    name: string;
+    sourceFile: string;
+    content: string;
+  },
+  baseUrl = "",
+): Promise<LogSource> {
+  const created = await requestJson(
+    `${baseUrl}/api/v1/log-sources`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        workspaceId: input.workspaceId,
+        name: input.name,
+        sourceType: "synthetic_upload",
+      }),
+    },
+    createLogSourceResponseSchema,
+  );
+  await requestJson(
+    `${baseUrl}/api/v1/log-sources/${created.logSource.id}/uploads`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        sourceFile: input.sourceFile,
+        content: input.content,
+      }),
+    },
+    z.object({ ingestedCount: z.number() }),
+  );
+  return created.logSource;
+}
+
+export async function fetchIncidents(
+  workspaceId: string,
+  baseUrl = "",
+): Promise<Incident[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/incidents?workspaceId=${encodeURIComponent(workspaceId)}`,
+    { method: "GET" },
+    incidentsResponseSchema,
+  );
+  return res.incidents;
+}
+
+export async function createIncidentAndInvestigate(
+  input: {
+    workspaceId: string;
+    title: string;
+    description: string;
+    repositoryId: string;
+    logSourceId: string;
+    timeFrom: string;
+    timeTo: string;
+  },
+  baseUrl = "",
+): Promise<{
+  incident: Incident;
+  run: WorkflowRun;
+  report: InvestigationReport | null;
+}> {
+  const incRes = await requestJson(
+    `${baseUrl}/api/v1/incidents`,
+    { method: "POST", body: JSON.stringify(input) },
+    incidentResponseSchema,
+  );
+  const invRes = await requestJson(
+    `${baseUrl}/api/v1/incidents/${incRes.incident.id}/investigations`,
+    { method: "POST", body: JSON.stringify({}) },
+    investigationResponseSchema,
+  );
+  return {
+    incident: incRes.incident,
+    run: invRes.run,
+    report: invRes.report
+      ? {
+          ...invRes.report,
+          recommendations: invRes.report.recommendations.map((r) => ({
+            ...r,
+            suggestedTests: r.suggestedTests ?? [],
+          })),
+        }
+      : null,
+  };
+}
+
+export async function createPatchProposal(
+  runId: string,
+  baseUrl = "",
+): Promise<{ patch: PatchProposal; run?: WorkflowRun | null | undefined }> {
+  return requestJson(
+    `${baseUrl}/api/v1/workflow-runs/${runId}/patch-proposals`,
+    { method: "POST", body: JSON.stringify({}) },
+    patchProposalResponseSchema,
+  );
+}
+
+export async function approvePatchProposal(
+  patchId: string,
+  baseUrl = "",
+): Promise<PatchProposal> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/patch-proposals/${patchId}/approve`,
+    { method: "POST", body: JSON.stringify({}) },
+    patchProposalResponseSchema,
+  );
+  return res.patch;
+}
+
+export async function runPatchSandboxTests(
+  patchId: string,
+  baseUrl = "",
+): Promise<SandboxExecution> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/patch-proposals/${patchId}/test-runs`,
+    { method: "POST", body: JSON.stringify({ testCommand: "npm test" }) },
+    sandboxExecutionResponseSchema,
+  );
+  return res.execution;
+}
+
+export async function issuePrApprovalToken(
+  patchId: string,
+  baseUrl = "",
+): Promise<PrApprovalTokenResponse> {
+  return requestJson(
+    `${baseUrl}/api/v1/patch-proposals/${patchId}/pr-approval-token`,
+    { method: "POST", body: JSON.stringify({}) },
+    prApprovalTokenResponseSchema,
+  );
+}
+
+export async function createDraftPr(
+  patchId: string,
+  approvalToken: string,
+  baseUrl = "",
+): Promise<PullRequestRecord> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/patch-proposals/${patchId}/create-draft-pr`,
+    { method: "POST", body: JSON.stringify({ approvalToken }) },
+    pullRequestResponseSchema,
+  );
+  return res.pullRequest;
 }

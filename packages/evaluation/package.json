@@ -1,0 +1,29 @@
+{
+  "name": "@tracepilot/evaluation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tracepilot/agent-workflows": "*",
+    "@tracepilot/contracts": "*",
+    "@tracepilot/database": "*",
+    "@tracepilot/evidence-retrieval": "*",
+    "@tracepilot/github": "*",
+    "@tracepilot/llm": "*",
+    "@tracepilot/log-ingestion": "*",
+    "@tracepilot/mcp": "*",
+    "@tracepilot/repository-index": "*"
+  }
+}
