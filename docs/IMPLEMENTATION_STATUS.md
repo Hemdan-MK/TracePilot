@@ -8,7 +8,7 @@
 | 3. Repository ingestion | Done | `@tracepilot/github` (AES-256-GCM token encryption, `FixtureGitHubProviderClient` & `HttpGitHubProviderClient`), `@tracepilot/repository-index` (`.gitignore` + exclusion policy + secret scan + line-aware chunking at fixed commit SHA), SQL migration `003_repository_ingestion.sql` & `RepositoryStore`, `/api/v1/connections` & `/api/v1/repositories` routes with workspace isolation/RBAC, 12 test files / 30 tests passing |
 | 4. Evidence retrieval | Done | `@tracepilot/evidence-retrieval` combined log + code/doc retriever with stable evidence IDs, provenance, and pre-bundle redaction; SQL migration `004_incidents.sql` & `IncidentStore`; `/api/v1/incidents` & `/evidence-bundle` routes; retrieval evaluation fixture dataset; 14 test files / 33 tests passing |
 | 5. Investigation workflow | Done | `@tracepilot/llm` (`DeterministicLlmAdapter`, `OpenAiCompatibleLlmAdapter`, untrusted evidence prompt delimiters), `@tracepilot/agent-workflows` (explicit state machine, bounded specialist steps, evidence citation validator, cancel & bounded retry), SQL migration `005_investigation_workflow.sql` & `WorkflowStore`, `/api/v1/incidents/:id/investigations` & `/api/v1/workflow-runs/:id/*` routes, 17 test files / 38 tests passing |
-| 6. MCP and tools | Not started | |
+| 6. MCP and tools | Done | `@tracepilot/mcp` (`ToolGateway` with state-based allowlisting, Zod schemas, workspace/selected-repo enforcement, timeout & output bounds, secret redaction, audit logging, approval-token gate for write tools; `TracePilotMcpServer` JSON-RPC adapter), 18 test files / 40 tests passing |
 | 7. Patch proposal and sandbox | Not started | |
 | 8. Draft PR workflow | Not started | |
 | 9. Evaluation and portfolio release | Not started | |
