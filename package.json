@@ -14,13 +14,16 @@
     "lint": "eslint .",
     "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "eval": "tsx scripts/run-eval.ts",
+    "dev": "node scripts/dev.mjs",
     "dev:api": "npm run dev --workspace=@tracepilot/api",
     "dev:worker": "npm run dev --workspace=@tracepilot/worker",
     "dev:web": "npm run dev --workspace=@tracepilot/web"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.10.5",
     "@vitest/coverage-v8": "^3.0.4",
     "eslint": "^9.18.0",

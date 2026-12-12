@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
   apiErrorSchema,
+  auditEventSchema,
   authUserSchema,
+  codeChunkSchema,
   healthResponseSchema,
   incidentSchema,
   investigationReportSchema,
+  logEventSchema,
   logSourceSchema,
   patchProposalSchema,
   prApprovalTokenResponseSchema,
@@ -12,11 +15,15 @@ import {
   repositorySchema,
   sandboxExecutionSchema,
   workflowRunSchema,
+  workflowStepSchema,
   workspaceSchema,
+  type AuditEvent,
   type AuthUser,
+  type CodeChunk,
   type HealthResponse,
   type Incident,
   type InvestigationReport,
+  type LogEvent,
   type LogSource,
   type PatchProposal,
   type PrApprovalTokenResponse,
@@ -24,6 +31,7 @@ import {
   type Repository,
   type SandboxExecution,
   type WorkflowRun,
+  type WorkflowStep,
   type Workspace,
 } from "@tracepilot/contracts";
 
@@ -387,4 +395,65 @@ export async function createDraftPr(
     pullRequestResponseSchema,
   );
   return res.pullRequest;
+}
+
+export async function rejectPatchProposal(
+  patchId: string,
+  baseUrl = "",
+): Promise<PatchProposal> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/patch-proposals/${patchId}/reject`,
+    { method: "POST", body: JSON.stringify({}) },
+    patchProposalResponseSchema,
+  );
+  return res.patch;
+}
+
+export async function fetchWorkflowSteps(
+  runId: string,
+  baseUrl = "",
+): Promise<WorkflowStep[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/workflow-runs/${runId}/steps`,
+    { method: "GET" },
+    z.object({ steps: z.array(workflowStepSchema) }),
+  );
+  return res.steps;
+}
+
+export async function fetchLogEvents(
+  sourceId: string,
+  baseUrl = "",
+): Promise<LogEvent[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/log-sources/${sourceId}/events`,
+    { method: "GET" },
+    z.object({ events: z.array(logEventSchema) }),
+  );
+  return res.events;
+}
+
+export async function searchRepoChunks(
+  repositoryId: string,
+  q = "",
+  baseUrl = "",
+): Promise<CodeChunk[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/repositories/${repositoryId}/chunks?q=${encodeURIComponent(q)}`,
+    { method: "GET" },
+    z.object({ chunks: z.array(codeChunkSchema) }),
+  );
+  return res.chunks;
+}
+
+export async function fetchAuditEvents(
+  workspaceId: string,
+  baseUrl = "",
+): Promise<AuditEvent[]> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/workspaces/${workspaceId}/audit-events`,
+    { method: "GET" },
+    z.object({ events: z.array(auditEventSchema) }),
+  );
+  return res.events;
 }

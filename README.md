@@ -37,7 +37,13 @@ npm run lint
 npm run typecheck
 npm test
 
-# 4. Run the evaluation benchmark
+# 4. Run the full stack (API + Worker + Web UI)
+npm run dev
+
+# 5. Run Playwright browser E2E tests
+npm run test:e2e
+
+# 6. Run the evaluation benchmark
 npx tsx scripts/run-eval.ts
 ```
 
