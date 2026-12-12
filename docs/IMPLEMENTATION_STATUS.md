@@ -9,7 +9,7 @@
 | 4. Evidence retrieval | Done | `@tracepilot/evidence-retrieval` combined log + code/doc retriever with stable evidence IDs, provenance, and pre-bundle redaction; SQL migration `004_incidents.sql` & `IncidentStore`; `/api/v1/incidents` & `/evidence-bundle` routes; retrieval evaluation fixture dataset; 14 test files / 33 tests passing |
 | 5. Investigation workflow | Done | `@tracepilot/llm` (`DeterministicLlmAdapter`, `OpenAiCompatibleLlmAdapter`, untrusted evidence prompt delimiters), `@tracepilot/agent-workflows` (explicit state machine, bounded specialist steps, evidence citation validator, cancel & bounded retry), SQL migration `005_investigation_workflow.sql` & `WorkflowStore`, `/api/v1/incidents/:id/investigations` & `/api/v1/workflow-runs/:id/*` routes, 17 test files / 38 tests passing |
 | 6. MCP and tools | Done | `@tracepilot/mcp` (`ToolGateway` with state-based allowlisting, Zod schemas, workspace/selected-repo enforcement, timeout & output bounds, secret redaction, audit logging, approval-token gate for write tools; `TracePilotMcpServer` JSON-RPC adapter), 18 test files / 40 tests passing |
-| 7. Patch proposal and sandbox | Not started | |
+| 7. Patch proposal and sandbox | Done | `@tracepilot/sandbox-runner` (`DisabledSandboxRunner`, hardened `DockerSandboxRunner` with `--network=none`, `--read-only`, `--cap-drop=ALL`, empty env, output redaction/truncation, `Dockerfile`), SQL migration `006_patch_and_sandbox.sql` & `PatchSandboxStore`, stale commit SHA check (`409 STALE_COMMIT_SHA`), approval-gated `/patch-proposals` & `/test-runs` routes, 20 test files / 45 tests passing |
 | 8. Draft PR workflow | Not started | |
 | 9. Evaluation and portfolio release | Not started | |
 

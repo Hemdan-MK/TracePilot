@@ -6,6 +6,7 @@ import {
   PostgresIdentityStore,
   PostgresIncidentStore,
   PostgresLogStore,
+  PostgresPatchSandboxStore,
   PostgresRepositoryStore,
   PostgresWorkflowStore,
   runMigrations,
@@ -18,6 +19,10 @@ import {
   DeterministicLlmAdapter,
   OpenAiCompatibleLlmAdapter,
 } from "@tracepilot/llm";
+import {
+  DisabledSandboxRunner,
+  DockerSandboxRunner,
+} from "@tracepilot/sandbox-runner";
 import { createLogger } from "@tracepilot/observability";
 import { createApp } from "./app.js";
 
@@ -33,6 +38,11 @@ const logStore = new PostgresLogStore(pool);
 const repositoryStore = new PostgresRepositoryStore(pool);
 const incidentStore = new PostgresIncidentStore(pool);
 const workflowStore = new PostgresWorkflowStore(pool);
+const patchSandboxStore = new PostgresPatchSandboxStore(pool);
+const sandboxRunner =
+  config.SANDBOX_RUNTIME === "docker"
+    ? new DockerSandboxRunner()
+    : new DisabledSandboxRunner();
 const llmAdapter =
   config.LLM_API_KEY && config.LLM_MODEL
     ? new OpenAiCompatibleLlmAdapter({
@@ -56,8 +66,10 @@ const app = createApp({
   repositoryStore,
   incidentStore,
   workflowStore,
+  patchSandboxStore,
   githubClient,
   llmAdapter,
+  sandboxRunner,
   checkDatabase: async () => {
     const health = await checkDatabaseHealth(pool);
     if (!health.ok) {

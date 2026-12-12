@@ -39,3 +39,4 @@ export * from "./repository-ingestion.js";
 export * from "./evidence-retrieval.js";
 export * from "./investigation-workflow.js";
 export * from "./mcp.js";
+export * from "./patch-sandbox.js";

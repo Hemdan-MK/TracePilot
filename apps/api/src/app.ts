@@ -15,11 +15,13 @@ import {
   InMemoryIdentityStore,
   InMemoryIncidentStore,
   InMemoryLogStore,
+  InMemoryPatchSandboxStore,
   InMemoryRepositoryStore,
   InMemoryWorkflowStore,
   type IdentityStore,
   type IncidentStore,
   type LogStore,
+  type PatchSandboxStore,
   type RepositoryStore,
   type WorkflowStore,
 } from "@tracepilot/database";
@@ -36,11 +38,19 @@ import {
   resolveRequestId,
   type Logger,
 } from "@tracepilot/observability";
+import {
+  DisabledSandboxRunner,
+  type SandboxRunner,
+} from "@tracepilot/sandbox-runner";
 import { HttpError } from "./errors.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createConnectionsRouter } from "./routes/connections.js";
 import { createIncidentsRouter } from "./routes/incidents.js";
 import { createLogSourcesRouter } from "./routes/log-sources.js";
+import {
+  createPatchProposalsRouter,
+  createSandboxExecutionsRouter,
+} from "./routes/patch-proposals.js";
 import { createRepositoriesRouter } from "./routes/repositories.js";
 import { createWorkflowRunsRouter } from "./routes/workflow-runs.js";
 import { createWorkspacesRouter } from "./routes/workspaces.js";
@@ -55,8 +65,10 @@ export interface CreateAppOptions {
   repositoryStore?: RepositoryStore;
   incidentStore?: IncidentStore;
   workflowStore?: WorkflowStore;
+  patchSandboxStore?: PatchSandboxStore;
   githubClient?: GitHubProviderClient;
   llmAdapter?: LlmProviderAdapter;
+  sandboxRunner?: SandboxRunner;
   checkDatabase?: () => Promise<DependencyCheck>;
 }
 
@@ -72,9 +84,12 @@ export function createApp(options: CreateAppOptions): Express {
     options.repositoryStore ?? new InMemoryRepositoryStore();
   const incidentStore = options.incidentStore ?? new InMemoryIncidentStore();
   const workflowStore = options.workflowStore ?? new InMemoryWorkflowStore();
+  const patchSandboxStore =
+    options.patchSandboxStore ?? new InMemoryPatchSandboxStore();
   const githubClient =
     options.githubClient ?? new FixtureGitHubProviderClient();
   const llmAdapter = options.llmAdapter ?? new DeterministicLlmAdapter();
+  const sandboxRunner = options.sandboxRunner ?? new DisabledSandboxRunner();
   const secureCookies = config.NODE_ENV === "production";
   const app = express();
 
@@ -178,7 +193,31 @@ export function createApp(options: CreateAppOptions): Express {
       incidentStore,
       repositoryStore,
       logStore,
+      patchSandboxStore,
+      githubClient,
+      encryptionSecret: config.SESSION_SECRET,
       llmAdapter,
+    }),
+  );
+  app.use(
+    "/api/v1/patch-proposals",
+    createPatchProposalsRouter({
+      identityStore,
+      patchSandboxStore,
+      workflowStore,
+      sandboxRunner,
+      sandboxLimits: {
+        maxCpu: config.SANDBOX_MAX_CPU,
+        maxMemoryMb: config.SANDBOX_MAX_MEMORY_MB,
+        timeoutSeconds: config.SANDBOX_TIMEOUT_SECONDS,
+      },
+    }),
+  );
+  app.use(
+    "/api/v1/sandbox-executions",
+    createSandboxExecutionsRouter({
+      identityStore,
+      patchSandboxStore,
     }),
   );
 

@@ -77,3 +77,8 @@ export {
   PostgresWorkflowStore,
   type WorkflowStore,
 } from "./workflow-store.js";
+export {
+  InMemoryPatchSandboxStore,
+  PostgresPatchSandboxStore,
+  type PatchSandboxStore,
+} from "./patch-sandbox-store.js";
