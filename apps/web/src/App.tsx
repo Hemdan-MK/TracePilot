@@ -90,6 +90,8 @@ export function App() {
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
+  const [selectedRepoId, setSelectedRepoId] = useState("");
+  const [selectedLogSourceId, setSelectedLogSourceId] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
   const [localRepoPath, setLocalRepoPath] = useState("");
   const [logFileName, setLogFileName] = useState("checkout.jsonl");
@@ -147,16 +149,25 @@ export function App() {
     setRepositories(repos);
     setLogSources(sources);
 
-    const selectedRepo = repos.find((r) => r.selected && r.indexedCommitSha);
-    if (selectedRepo) {
-      setCodeChunks(await searchRepoChunks(selectedRepo.id, chunkQuery));
+    const activeRepo =
+      repos.find((r) => r.id === selectedRepoId) ??
+      repos.find((r) => r.selected && r.indexedCommitSha) ??
+      repos[0];
+    if (activeRepo) {
+      setSelectedRepoId(activeRepo.id);
+      setCodeChunks(await searchRepoChunks(activeRepo.id, chunkQuery));
     } else {
+      setSelectedRepoId("");
       setCodeChunks([]);
     }
 
-    if (sources[0]) {
-      setLogEvents(await fetchLogEvents(sources[0].id));
+    const activeSource =
+      sources.find((s) => s.id === selectedLogSourceId) ?? sources[0];
+    if (activeSource) {
+      setSelectedLogSourceId(activeSource.id);
+      setLogEvents(await fetchLogEvents(activeSource.id));
     } else {
+      setSelectedLogSourceId("");
       setLogEvents([]);
     }
 
@@ -312,8 +323,13 @@ export function App() {
   async function handleRunInvestigation(event: FormEvent): Promise<void> {
     event.preventDefault();
     setFormError(null);
-    const repo = repositories.find((r) => r.selected) ?? repositories[0];
-    const logSource = logSources[0];
+    setStatusMessage(null);
+    const repo =
+      repositories.find((r) => r.id === selectedRepoId) ??
+      repositories.find((r) => r.selected) ??
+      repositories[0];
+    const logSource =
+      logSources.find((s) => s.id === selectedLogSourceId) ?? logSources[0];
     if (!selectedWorkspaceId || !repo || !logSource) {
       setFormError("Connect/index a repository and upload logs first.");
       return;
@@ -325,8 +341,8 @@ export function App() {
         description: incidentQuestion,
         repositoryId: repo.id,
         logSourceId: logSource.id,
-        timeFrom: "2026-12-01T09:55:00.000Z",
-        timeTo: "2026-12-01T10:10:00.000Z",
+        timeFrom: "2020-01-01T00:00:00.000Z",
+        timeTo: "2030-01-01T00:00:00.000Z",
       });
       setActiveRun(result.run);
       setRunSteps(await fetchWorkflowSteps(result.run.id));
@@ -335,7 +351,13 @@ export function App() {
       setSandboxExecution(null);
       setPrToken(null);
       setPullRequest(null);
-      setStatusMessage(`Investigation completed: ${result.run.state}`);
+      if (result.run.state === "failed") {
+        setFormError(
+          `Investigation failed (${result.run.errorCode ?? "WORKFLOW_EXECUTION_FAILED"}).`,
+        );
+      } else {
+        setStatusMessage(`Investigation completed: ${result.run.state}`);
+      }
       await refreshWorkspaceData(selectedWorkspaceId);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Investigation failed");
@@ -557,6 +579,17 @@ export function App() {
 
               {activeTab === "investigate" && (
                 <>
+                  <section className="card" style={{ background: "#f0f6fc" }}>
+                    <strong>Workflow Guide:</strong>{" "}
+                    <span className="muted">
+                      (1) Import a GitHub URL, index a local folder, or load the
+                      demo repo → (2) Upload a <code>.log</code>/<code>.jsonl</code>{" "}
+                      file → (3) Select the repo & log source and click{" "}
+                      <strong>Run Investigation</strong> → (4) Review the
+                      evidence-backed report, propose & approve a patch, and
+                      create a Draft PR.
+                    </span>
+                  </section>
                   <div className="grid-2">
                     <section className="card">
                       <h3>1. Repository & Logs</h3>
@@ -645,6 +678,40 @@ export function App() {
                         onSubmit={(e) => void handleRunInvestigation(e)}
                         className="stack"
                       >
+                        <label className="stack">
+                          <span>Target Repository</span>
+                          <select
+                            value={selectedRepoId}
+                            onChange={(e) => setSelectedRepoId(e.target.value)}
+                          >
+                            {repositories.length === 0 && (
+                              <option value="">No repository indexed yet</option>
+                            )}
+                            {repositories.map((repo) => (
+                              <option key={repo.id} value={repo.id}>
+                                {repo.fullName} ({repo.indexingStatus})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="stack">
+                          <span>Log Source</span>
+                          <select
+                            value={selectedLogSourceId}
+                            onChange={(e) =>
+                              setSelectedLogSourceId(e.target.value)
+                            }
+                          >
+                            {logSources.length === 0 && (
+                              <option value="">No log source uploaded yet</option>
+                            )}
+                            {logSources.map((src) => (
+                              <option key={src.id} value={src.id}>
+                                {src.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                         <label className="stack">
                           <span>Incident Title</span>
                           <input

@@ -255,7 +255,7 @@ export class GeminiLlmAdapter implements LlmProviderAdapter {
   async synthesizeReport(
     input: LlmSynthesisInput,
   ): Promise<LlmSynthesisResult> {
-    const model = this.options.model ?? "gemini-2.5-flash";
+    const model = this.options.model ?? "gemini-3.5-flash-lite";
     const fetchFn = this.options.fetchFn ?? fetch;
     const prompt = buildUntrustedEvidencePrompt(input);
 

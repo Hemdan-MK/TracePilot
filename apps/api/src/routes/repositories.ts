@@ -326,9 +326,18 @@ export function createRepositoriesRouter(options: {
           INDEX_ROLES,
         );
 
-        const snapshot = await fetchPublicGitHubRepoSnapshot(
-          parsed.data.repoUrl,
-        );
+        let snapshot;
+        try {
+          snapshot = await fetchPublicGitHubRepoSnapshot(parsed.data.repoUrl);
+        } catch (err) {
+          throw new HttpError(
+            400,
+            "GITHUB_IMPORT_ERROR",
+            err instanceof Error
+              ? err.message
+              : "Failed to fetch GitHub repository",
+          );
+        }
         const conn = await repositoryStore.createConnection({
           workspaceId: parsed.data.workspaceId,
           provider: "github",

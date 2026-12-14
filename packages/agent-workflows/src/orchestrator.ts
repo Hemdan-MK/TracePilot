@@ -271,6 +271,18 @@ export async function runInvestigationWorkflow(
       error instanceof FabricatedEvidenceError
         ? "FABRICATED_EVIDENCE_REJECTED"
         : "WORKFLOW_EXECUTION_FAILED";
+    const steps = await workflowStore.listWorkflowSteps(run.id);
+    for (const step of steps) {
+      if (step.state === "running") {
+        await workflowStore.updateWorkflowStep({
+          stepId: step.id,
+          state: "failed",
+          outputReference:
+            error instanceof Error ? error.message : "Step failed",
+          completedAt: new Date().toISOString(),
+        });
+      }
+    }
     if (run.state !== "failed" && run.state !== "cancelled") {
       run = await transitionRun(workflowStore, run, "failed", {
         completedAt: new Date().toISOString(),
