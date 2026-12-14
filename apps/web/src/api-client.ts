@@ -457,3 +457,29 @@ export async function fetchAuditEvents(
   );
   return res.events;
 }
+
+export async function importGithubRepoByUrl(
+  workspaceId: string,
+  repoUrl: string,
+  baseUrl = "",
+): Promise<Repository> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/repositories/import-github-url`,
+    { method: "POST", body: JSON.stringify({ workspaceId, repoUrl }) },
+    z.object({ repository: repositorySchema }),
+  );
+  return res.repository;
+}
+
+export async function importLocalRepository(
+  workspaceId: string,
+  localPath: string,
+  baseUrl = "",
+): Promise<Repository> {
+  const res = await requestJson(
+    `${baseUrl}/api/v1/repositories/import-local`,
+    { method: "POST", body: JSON.stringify({ workspaceId, localPath }) },
+    z.object({ repository: repositorySchema }),
+  );
+  return res.repository;
+}

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { loadConfig } from "@tracepilot/config";
 import {
   checkDatabaseHealth,
@@ -20,6 +22,7 @@ import {
 } from "@tracepilot/github";
 import {
   DeterministicLlmAdapter,
+  GeminiLlmAdapter,
   OpenAiCompatibleLlmAdapter,
 } from "@tracepilot/llm";
 import {
@@ -28,6 +31,13 @@ import {
 } from "@tracepilot/sandbox-runner";
 import { createLogger } from "@tracepilot/observability";
 import { createApp } from "./app.js";
+
+const envPath = path.resolve(process.cwd(), "../../.env");
+if (existsSync(envPath) && typeof process.loadEnvFile === "function") {
+  process.loadEnvFile(envPath);
+} else if (existsSync(".env") && typeof process.loadEnvFile === "function") {
+  process.loadEnvFile(".env");
+}
 
 const config = loadConfig();
 const logger = createLogger({
@@ -52,13 +62,17 @@ const sandboxRunner =
   config.SANDBOX_RUNTIME === "docker"
     ? new DockerSandboxRunner()
     : new DisabledSandboxRunner();
-const llmAdapter =
-  config.LLM_API_KEY && config.LLM_MODEL
+const llmAdapter = config.LLM_API_KEY
+  ? config.LLM_PROVIDER === "openai"
     ? new OpenAiCompatibleLlmAdapter({
         apiKey: config.LLM_API_KEY,
-        model: config.LLM_MODEL,
+        model: config.LLM_MODEL ?? "gpt-4o-mini",
       })
-    : new DeterministicLlmAdapter();
+    : new GeminiLlmAdapter({
+        apiKey: config.LLM_API_KEY,
+        model: config.LLM_MODEL ?? "gemini-2.5-flash",
+      })
+  : new DeterministicLlmAdapter();
 const githubClient =
   config.GITHUB_CLIENT_ID && config.GITHUB_CLIENT_SECRET
     ? new HttpGitHubProviderClient({

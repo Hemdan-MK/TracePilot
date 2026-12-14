@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type {
   AuditEvent,
   AuthUser,
@@ -31,6 +31,8 @@ import {
   fetchRepositories,
   fetchWorkflowSteps,
   fetchWorkspaces,
+  importGithubRepoByUrl,
+  importLocalRepository,
   issuePrApprovalToken,
   loginUser,
   logoutUser,
@@ -88,6 +90,9 @@ export function App() {
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [localRepoPath, setLocalRepoPath] = useState("");
+  const [logFileName, setLogFileName] = useState("checkout.jsonl");
   const [logContent, setLogContent] = useState(SAMPLE_LOG_CONTENT);
   const [chunkQuery, setChunkQuery] = useState("");
   const [incidentTitle, setIncidentTitle] = useState(
@@ -236,6 +241,56 @@ export function App() {
     }
   }
 
+  async function handleImportGithubUrl(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!selectedWorkspaceId || !githubUrl.trim()) return;
+    setFormError(null);
+    try {
+      const repo = await importGithubRepoByUrl(selectedWorkspaceId, githubUrl);
+      setGithubUrl("");
+      setStatusMessage(
+        `Imported & indexed ${repo.fullName} at ${repo.indexedCommitSha?.slice(0, 7) ?? "head"}`,
+      );
+      await refreshWorkspaceData(selectedWorkspaceId);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "GitHub URL import failed",
+      );
+    }
+  }
+
+  async function handleImportLocalRepo(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!selectedWorkspaceId || !localRepoPath.trim()) return;
+    setFormError(null);
+    try {
+      const repo = await importLocalRepository(
+        selectedWorkspaceId,
+        localRepoPath,
+      );
+      setLocalRepoPath("");
+      setStatusMessage(
+        `Indexed local repository ${repo.fullName} (${repo.indexedCommitSha?.slice(0, 7) ?? "snapshot"})`,
+      );
+      await refreshWorkspaceData(selectedWorkspaceId);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Local repository import failed",
+      );
+    }
+  }
+
+  async function handleLogFileSelected(
+    event: ChangeEvent<HTMLInputElement>,
+  ): Promise<void> {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setLogFileName(file.name);
+    setLogContent(text);
+    setStatusMessage(`Loaded log file "${file.name}" (${text.length} bytes). Click Upload & Redact Logs to ingest.`);
+  }
+
   async function handleUploadLogs(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!selectedWorkspaceId) return;
@@ -243,8 +298,8 @@ export function App() {
     try {
       await createAndUploadSyntheticLogs({
         workspaceId: selectedWorkspaceId,
-        name: "Synthetic Checkout Logs",
-        sourceFile: "checkout.jsonl",
+        name: `Logs (${logFileName})`,
+        sourceFile: logFileName,
         content: logContent,
       });
       setStatusMessage("Uploaded and redacted synthetic log dataset.");
@@ -509,13 +564,41 @@ export function App() {
                         Connect & index a repository at a fixed commit SHA, then
                         ingest & redact logs.
                       </p>
-                      <div className="row" style={{ marginBottom: "0.75rem" }}>
-                        <button
-                          type="button"
-                          onClick={() => void handleConnectAndIndexRepo()}
+                      <div className="stack" style={{ marginBottom: "0.75rem" }}>
+                        <form
+                          onSubmit={(e) => void handleImportGithubUrl(e)}
+                          className="row"
                         >
-                          Connect & Index Repo ({repositories.length})
-                        </button>
+                          <input
+                            type="text"
+                            placeholder="GitHub URL (https://github.com/owner/repo)"
+                            value={githubUrl}
+                            onChange={(e) => setGithubUrl(e.target.value)}
+                            style={{ flex: 1, minWidth: 200 }}
+                          />
+                          <button type="submit">Import GitHub URL</button>
+                        </form>
+                        <form
+                          onSubmit={(e) => void handleImportLocalRepo(e)}
+                          className="row"
+                        >
+                          <input
+                            type="text"
+                            placeholder="Local repo folder path (e.g. C:\\Projects\\my-app)"
+                            value={localRepoPath}
+                            onChange={(e) => setLocalRepoPath(e.target.value)}
+                            style={{ flex: 1, minWidth: 200 }}
+                          />
+                          <button type="submit">Index Local Folder</button>
+                        </form>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => void handleConnectAndIndexRepo()}
+                          >
+                            Connect & Index Repo ({repositories.length})
+                          </button>
+                        </div>
                       </div>
                       {repositories.map((repo) => (
                         <div key={repo.id} className="muted">
@@ -534,6 +617,16 @@ export function App() {
                         className="stack"
                         style={{ marginTop: "0.75rem" }}
                       >
+                        <label className="stack">
+                          <span className="muted">
+                            Upload a .log / .jsonl / .txt file (or paste below):
+                          </span>
+                          <input
+                            type="file"
+                            accept=".log,.txt,.jsonl,.json"
+                            onChange={(e) => void handleLogFileSelected(e)}
+                          />
+                        </label>
                         <textarea
                           rows={4}
                           value={logContent}

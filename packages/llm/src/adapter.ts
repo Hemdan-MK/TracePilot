@@ -242,3 +242,89 @@ export class OpenAiCompatibleLlmAdapter implements LlmProviderAdapter {
     };
   }
 }
+
+export class GeminiLlmAdapter implements LlmProviderAdapter {
+  constructor(
+    private readonly options: {
+      apiKey: string;
+      model?: string;
+      fetchFn?: typeof fetch;
+    },
+  ) {}
+
+  async synthesizeReport(
+    input: LlmSynthesisInput,
+  ): Promise<LlmSynthesisResult> {
+    const model = this.options.model ?? "gemini-2.5-flash";
+    const fetchFn = this.options.fetchFn ?? fetch;
+    const prompt = buildUntrustedEvidencePrompt(input);
+
+    const schemaInstruction = [
+      "Return ONLY valid JSON matching this exact shape:",
+      "{",
+      '  "summary": "string",',
+      '  "observedFacts": [{ "claimType": "observed_fact", "statement": "string", "evidenceIds": ["ev-..."] }],',
+      '  "hypotheses": [{ "claimType": "hypothesis", "title": "string", "description": "string", "isLeading": true, "supportingEvidenceIds": ["ev-..."], "contradictingEvidenceIds": [], "confidenceRationale": "string" }],',
+      '  "recommendations": [{ "claimType": "recommendation", "action": "string", "rationale": "string", "suggestedTests": ["string"] }],',
+      '  "unknowns": [{ "claimType": "unknown", "description": "string", "nextDiagnosticStep": "string" }]',
+      "}",
+    ].join("\n");
+
+    const response = await fetchFn(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": this.options.apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: schemaInstruction }],
+          },
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: prompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 2048,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+
+    if (!response.ok) {
+      throw new Error(`Gemini API request failed (${response.status})`);
+    }
+
+    const json = (await response.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+      };
+    };
+
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error("Gemini API returned empty response");
+    }
+
+    const parsed = llmSynthesisOutputSchema.parse(JSON.parse(rawText));
+    return {
+      output: parsed,
+      model,
+      tokenUsage: {
+        inputTokens: json.usageMetadata?.promptTokenCount ?? 0,
+        outputTokens: json.usageMetadata?.candidatesTokenCount ?? 0,
+      },
+    };
+  }
+}

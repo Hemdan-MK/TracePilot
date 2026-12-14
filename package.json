@@ -17,6 +17,7 @@
     "test:e2e": "playwright test",
     "eval": "tsx scripts/run-eval.ts",
     "dev": "node scripts/dev.mjs",
+    "dev:local": "node scripts/local-dev.mjs",
     "dev:api": "npm run dev --workspace=@tracepilot/api",
     "dev:worker": "npm run dev --workspace=@tracepilot/worker",
     "dev:web": "npm run dev --workspace=@tracepilot/web"

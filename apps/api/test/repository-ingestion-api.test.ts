@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "@tracepilot/config";
@@ -205,5 +207,41 @@ describe("Repository ingestion API", () => {
       .delete(`/api/v1/connections/${connectionId}`)
       .set("Cookie", bob.cookie)
       .expect(403);
+  });
+
+  it("imports and indexes a local repository directory statically", async () => {
+    const identityStore = new InMemoryIdentityStore();
+    const repositoryStore = new InMemoryRepositoryStore();
+    const app = createApp({ config, logger, identityStore, repositoryStore });
+
+    const alice = await setupUserAndWorkspace(
+      app,
+      "alice-local@example.com",
+      "Local WS",
+    );
+
+    const targetDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../../packages/config",
+    );
+    const importRes = await request(app)
+      .post("/api/v1/repositories/import-local")
+      .set("Cookie", alice.cookie)
+      .send({
+        workspaceId: alice.workspaceId,
+        localPath: targetDir,
+      })
+      .expect(201);
+
+    expect(importRes.body.repository.fullName).toBe("local/config");
+    expect(importRes.body.repository.indexingStatus).toBe("indexed");
+    expect(importRes.body.chunkCount).toBeGreaterThanOrEqual(1);
+
+    const chunksRes = await request(app)
+      .get(`/api/v1/repositories/${importRes.body.repository.id}/chunks`)
+      .set("Cookie", alice.cookie)
+      .query({ q: "loadConfig" })
+      .expect(200);
+    expect(chunksRes.body.chunks.length).toBeGreaterThanOrEqual(1);
   });
 });

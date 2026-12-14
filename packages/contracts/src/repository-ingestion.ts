@@ -90,3 +90,20 @@ export const searchCodeChunksQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type SearchCodeChunksQuery = z.infer<typeof searchCodeChunksQuerySchema>;
+
+export const importGithubUrlRequestSchema = z.object({
+  workspaceId: z.string().uuid(),
+  repoUrl: z.string().trim().min(3).max(500),
+});
+export type ImportGithubUrlRequest = z.infer<
+  typeof importGithubUrlRequestSchema
+>;
+
+export const importLocalRepoRequestSchema = z.object({
+  workspaceId: z.string().uuid(),
+  localPath: z.string().trim().min(1).max(500),
+  name: z.string().trim().min(1).max(120).optional(),
+});
+export type ImportLocalRepoRequest = z.infer<
+  typeof importLocalRepoRequestSchema
+>;

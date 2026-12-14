@@ -1,30 +1,65 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { loadConfig } from "@tracepilot/config";
+import {
+  DeterministicLlmAdapter,
+  GeminiLlmAdapter,
+  OpenAiCompatibleLlmAdapter,
+} from "@tracepilot/llm";
 import { createLogger } from "@tracepilot/observability";
 import { createApp } from "../apps/api/src/app.js";
 
+if (process.env["USE_LIVE_LLM"] === "true") {
+  const envPath = path.resolve(process.cwd(), ".env");
+  if (existsSync(envPath) && typeof process.loadEnvFile === "function") {
+    process.loadEnvFile(envPath);
+  }
+}
+
+const apiPort = Number(process.env["PORT"] ?? "4000");
+const webOrigin = process.env["WEB_ORIGIN"] ?? "http://localhost:5173";
+
 const config = loadConfig({
-  NODE_ENV: "test",
-  PORT: "4000",
-  WEB_ORIGIN: "http://localhost:5173",
-  LOG_LEVEL: "silent",
+  ...process.env,
+  NODE_ENV: process.env["USE_LIVE_LLM"] === "true" ? "development" : "test",
+  PORT: String(apiPort),
+  WEB_ORIGIN: webOrigin,
+  LOG_LEVEL: process.env["USE_LIVE_LLM"] === "true" ? "info" : "silent",
 });
 
 const logger = createLogger({
-  service: "tracepilot-e2e-api",
-  level: "silent",
+  service: "tracepilot-api",
+  level: config.LOG_LEVEL,
 });
+
+const llmAdapter =
+  process.env["USE_LIVE_LLM"] === "true" && config.LLM_API_KEY
+    ? config.LLM_PROVIDER === "openai"
+      ? new OpenAiCompatibleLlmAdapter({
+          apiKey: config.LLM_API_KEY,
+          model: config.LLM_MODEL ?? "gpt-4o-mini",
+        })
+      : new GeminiLlmAdapter({
+          apiKey: config.LLM_API_KEY,
+          model: config.LLM_MODEL ?? "gemini-2.5-flash",
+        })
+    : new DeterministicLlmAdapter();
 
 const app = createApp({
   config,
   logger,
+  llmAdapter,
   checkDatabase: async () => ({
     status: "ok",
-    details: "e2e-in-memory",
+    details:
+      process.env["USE_LIVE_LLM"] === "true"
+        ? `in-memory + ${config.LLM_PROVIDER ?? "gemini"}`
+        : "e2e-in-memory",
   }),
 });
 
-const server = app.listen(4000, () => {
-  console.log("TracePilot E2E API listening on http://localhost:4000");
+const server = app.listen(apiPort, () => {
+  console.log(`TracePilot API listening on http://localhost:${apiPort}`);
 });
 
 process.on("SIGINT", () => {

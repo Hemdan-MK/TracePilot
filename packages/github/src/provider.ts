@@ -307,3 +307,96 @@ export class HttpGitHubProviderClient implements GitHubProviderClient {
     };
   }
 }
+
+export function parseGitHubOwnerRepo(repoUrl: string): string {
+  const trimmed = repoUrl.trim().replace(/\.git$/i, "").replace(/\/+$/, "");
+  const match =
+    /^(?:https?:\/\/github\.com\/)?([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+)$/.exec(
+      trimmed,
+    );
+  if (!match?.[1]) {
+    throw new Error(
+      "Invalid GitHub repository URL; expected https://github.com/owner/repo or owner/repo",
+    );
+  }
+  return match[1];
+}
+
+export async function fetchPublicGitHubRepoSnapshot(
+  repoUrl: string,
+): Promise<{
+  providerRepositoryId: string;
+  fullName: string;
+  defaultBranch: string;
+  commitSha: string;
+  files: RepositorySnapshotFile[];
+}> {
+  const fullName = parseGitHubOwnerRepo(repoUrl);
+  const apiBase = "https://api.github.com";
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "TracePilot",
+  };
+
+  const repoRes = await fetch(`${apiBase}/repos/${fullName}`, {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!repoRes.ok) {
+    throw new Error(`GitHub repository lookup failed (${repoRes.status})`);
+  }
+  const repoMeta = githubRepoItemSchema.parse(await repoRes.json());
+
+  const commitRes = await fetch(
+    `${apiBase}/repos/${repoMeta.full_name}/commits/${encodeURIComponent(repoMeta.default_branch)}`,
+    { headers, signal: AbortSignal.timeout(15_000) },
+  );
+  if (!commitRes.ok) {
+    throw new Error(`GitHub commit lookup failed (${commitRes.status})`);
+  }
+  const commit = githubCommitSchema.parse(await commitRes.json());
+
+  const treeRes = await fetch(
+    `${apiBase}/repos/${repoMeta.full_name}/git/trees/${commit.sha}?recursive=1`,
+    { headers, signal: AbortSignal.timeout(15_000) },
+  );
+  if (!treeRes.ok) {
+    throw new Error(`GitHub tree lookup failed (${treeRes.status})`);
+  }
+  const tree = githubTreeResponseSchema.parse(await treeRes.json());
+
+  const blobs = tree.tree.filter((entry) => entry.type === "blob").slice(0, 150);
+  const files: RepositorySnapshotFile[] = [];
+
+  for (const entry of blobs) {
+    const sizeBytes = entry.size ?? 0;
+    if (sizeBytes > 256 * 1024) {
+      files.push({ path: entry.path, content: "", sizeBytes });
+      continue;
+    }
+    const blobRes = await fetch(
+      `${apiBase}/repos/${repoMeta.full_name}/git/blobs/${entry.sha}`,
+      { headers, signal: AbortSignal.timeout(15_000) },
+    );
+    if (!blobRes.ok) continue;
+    const blob = githubBlobResponseSchema.parse(await blobRes.json());
+    const content =
+      blob.encoding === "base64"
+        ? Buffer.from(blob.content, "base64").toString("utf8")
+        : blob.content;
+
+    files.push({
+      path: entry.path,
+      content,
+      sizeBytes: sizeBytes || Buffer.byteLength(content, "utf8"),
+    });
+  }
+
+  return {
+    providerRepositoryId: String(repoMeta.id),
+    fullName: repoMeta.full_name,
+    defaultBranch: repoMeta.default_branch,
+    commitSha: commit.sha,
+    files,
+  };
+}

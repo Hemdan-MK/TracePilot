@@ -1,6 +1,7 @@
 export {
   buildUntrustedEvidencePrompt,
   DeterministicLlmAdapter,
+  GeminiLlmAdapter,
   llmSynthesisOutputSchema,
   OpenAiCompatibleLlmAdapter,
   type LlmProviderAdapter,

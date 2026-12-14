@@ -1,7 +1,9 @@
 export { decryptSecret, encryptSecret } from "./crypto.js";
 export {
+  fetchPublicGitHubRepoSnapshot,
   FixtureGitHubProviderClient,
   HttpGitHubProviderClient,
+  parseGitHubOwnerRepo,
   type FixtureRepoSeed,
   type GitHubProviderClient,
   type OAuthTokenResult,
